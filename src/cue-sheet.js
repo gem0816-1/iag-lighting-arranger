@@ -131,13 +131,17 @@ function assertNonOverlapping(cues) {
   if (overlapping) throw new Error('灯效时间有重叠。请移到空白处，或先缩短灯效。');
 }
 
-export function exportSheet(sheet) {
+export function cueDocument(sheet) {
   const cues = sheet.cues.map(({ start_frame, end_frame, mode, color, end_color, speed, brightness }) => ({
     start_frame, end_frame, mode, color, brightness,
     ...(end_color === null ? {} : { end_color }),
     ...(speed === null ? {} : { speed }),
   }));
-  return `${JSON.stringify({ ...sheet, cues }, null, 2)}\n`;
+  return { ...sheet, cues };
+}
+
+export function exportSheet(sheet) {
+  return `${JSON.stringify(cueDocument(sheet), null, 2)}\n`;
 }
 
 export function fileName(title) {

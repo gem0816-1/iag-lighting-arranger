@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { App as AntApp, Button, Select } from 'antd';
 import { DownloadOutlined, FileAddOutlined, FolderOpenOutlined, RedoOutlined, UndoOutlined } from '@ant-design/icons';
+import CloudUploadButton from './CloudUploadButton.jsx';
 import Inspector, { CommitField } from './Inspector.jsx';
 import Stage from './Stage.jsx';
 import Timeline, { ZOOM_LEVELS } from './Timeline.jsx';
@@ -367,6 +368,7 @@ export default function App() {
           <div className="header-actions">
             <Button type="text" icon={<FileAddOutlined aria-hidden="true" />} onClick={() => resetProject(makeSheet())}>新建</Button>
             <Button icon={<FolderOpenOutlined aria-hidden="true" />} onClick={() => inputProject.current.click()}>打开工程</Button>
+            <CloudUploadButton sheet={sheet} />
             <Button type="primary" icon={<DownloadOutlined aria-hidden="true" />} onClick={() => download(sheet)} disabled={!sheet.cues.length}>导出给 IAG</Button>
           </div>
         </div>

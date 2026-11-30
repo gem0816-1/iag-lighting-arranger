@@ -36,6 +36,8 @@ h1, h2, p { margin: 0; }
 .brand-mark i:nth-child(2) { height: 19px; }
 .brand-mark i:nth-child(3) { height: 14px; }
 .header-actions, .history-actions, .timeline-tools { display: flex; align-items: center; gap: 8px; }
+.cloud-upload-note { margin-block: 0 16px; }
+.cloud-upload-status:not(:empty) { margin-block: 0 12px; }
 .shortcut-preset { min-width: 145px; }
 .workspace { padding-block: 21px 12px; }
 .project-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 15px; }
