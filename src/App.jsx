@@ -1,19 +1,22 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { App as AntApp, Button, Select } from 'antd';
-import { DownloadOutlined, FileAddOutlined, FolderOpenOutlined, RedoOutlined, UndoOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, DownloadOutlined, FileAddOutlined, FolderOpenOutlined, RedoOutlined, SaveOutlined, UndoOutlined } from '@ant-design/icons';
 import CloudUploadButton from './CloudUploadButton.jsx';
+import DraftWorkspace, { Brand, DraftNameDialog, FullscreenButton, readProjectFile, toggleFullscreen, useDraftSave } from './DraftWorkspace.jsx';
 import Inspector, { CommitField } from './Inspector.jsx';
+import ShortcutHelp from './ShortcutHelp.jsx';
 import Stage from './Stage.jsx';
 import Timeline, { ZOOM_LEVELS } from './Timeline.jsx';
 import {
-  cueAt, exampleSheet, exportSheet, fileName, frameAt, insertCue, makeSheet, moveCueOverwrite, parseSheet,
+  cueAt, exampleSheet, exportSheet, fileName, frameAt, insertCue, makeSheet, moveCueOverwrite,
   removeCueFromSheet, resizeSheet, secondsAt, splitCue, trimCue, updateCue,
 } from './cue-sheet.js';
 import { measureWaveform, usePlayback } from './playback.js';
 import { actionShortcut, presetShortcut, SHORTCUT_PRESETS } from './shortcuts.js';
 import { editPoints, neighborEdit } from './timeline-edit.js';
+import { namedDraft, UNTITLED } from './draft-store.js';
+import { parseReferenceLink } from './reference-links.js';
 
-const DRAFT_KEY = 'iag-web-arranger:draft:v1';
 const PRESET_KEY = 'iag-web-arranger:shortcut-preset';
 const UNDO_LIMIT = 30;
 const PRESET_OPTIONS = Object.entries(SHORTCUT_PRESETS).map(([value, preset]) => ({ value, label: preset.label }));
@@ -28,15 +31,14 @@ function initialPreset() {
   return 'resolve';
 }
 
-function initialHistory() {
-  let sheet = makeSheet();
-  try {
-    const draft = localStorage.getItem(DRAFT_KEY);
-    if (draft) sheet = parseSheet(draft);
-  } catch {
-    // A blocked or obsolete draft must not prevent the editor from starting.
-  }
-  return { past: [], sheet, future: [] };
+function prepareMedia(source, id) {
+  return { ...source, id, status: source.kind === 'bilibili' ? 'ready' : 'loading', seconds: 0, peaks: null };
+}
+
+function restoreMedia(reference) {
+  if (!reference?.url) return null;
+  try { return prepareMedia(parseReferenceLink(reference.url), 1); }
+  catch { return null; }
 }
 
 function download(sheet) {
@@ -51,28 +53,51 @@ function download(sheet) {
 }
 
 export default function App() {
+  return <DraftWorkspace Editor={Editor} />;
+}
+
+function Editor({ draft, onSwitch, clipboard }) {
   const { message } = AntApp.useApp();
-  const [history, setHistory] = useState(initialHistory);
+  const [history, setHistory] = useState(() => ({ past: [], sheet: draft.sheet, future: [] }));
   const sheet = history.sheet;
   const [selectedId, setSelectedId] = useState(null);
-  const [media, setMedia] = useState(null);
+  const [media, setMedia] = useState(() => restoreMedia(draft.reference));
+  const [previousFile, setPreviousFile] = useState(draft.reference?.fileName ?? '');
+  const [mediaChanged, setMediaChanged] = useState(false);
   const [preset, setPreset] = useState(initialPreset);
   const [tool, setTool] = useState('select');
   const [snapping, setSnapping] = useState(true);
-  const [zoom, setZoom] = useState(1);
-  const [draftSaved, setDraftSaved] = useState(false);
+  const [zoom, setZoom] = useState(() => ZOOM_LEVELS.includes(draft.zoom) ? draft.zoom : 1);
+  const [draftDialog, setDraftDialog] = useState(null);
+  const [shortcutHelp, setShortcutHelp] = useState(false);
+  const [savingName, setSavingName] = useState(false);
+  const naming = useRef(false);
+  const noticeConflict = useCallback(() => message.info('这份草稿在另一个标签页更新过，本次编辑已另存为一份草稿。'), [message]);
+  const { saveState, queue, flush } = useDraftSave(draft, noticeConflict);
   const inputMedia = useRef(null);
   const inputProject = useRef(null);
   const mediaRef = useRef(null);
-  const mediaSequence = useRef(0);
+  const mediaSequence = useRef(media?.id ?? 0);
   const projectRequest = useRef(0);
   const keyboard = useRef(null);
+  const saveShortcut = useRef(null);
+  const zoomBeforeFit = useRef(1);
   const duration = secondsAt(sheet.duration_frames, sheet.fps);
   const selected = sheet.cues.find((cue) => cue.id === selectedId);
-  const playback = usePlayback(duration, mediaRef, (text) => message.error(text));
+  const playback = usePlayback(duration, mediaRef, (text) => message.error(text), draft.position);
   const boundaries = useMemo(() => editPoints(sheet), [sheet]);
+  const hasWork = Boolean(draft.keep || history.past.length || history.future.length || mediaChanged);
+  const fileNameForDraft = media?.file?.name ?? previousFile;
+  const referenceUrl = media && !media.file ? media.url : null;
+  const reference = useMemo(() => referenceUrl ? { url: referenceUrl } :
+    fileNameForDraft ? { fileName: fileNameForDraft } : null, [fileNameForDraft, referenceUrl]);
+  const recorded = useRef(draft.revision ? { sheet: draft.sheet, zoom: draft.zoom, referenceUrl: draft.reference?.url ?? null,
+    fileNameForDraft: draft.reference?.fileName ?? '' } : null);
 
-  useLayoutEffect(() => { keyboard.current = onKeyboard; });
+  useLayoutEffect(() => {
+    keyboard.current = onKeyboard;
+    saveShortcut.current = saveCurrentDraft;
+  });
   useEffect(() => {
     const listener = (event) => keyboard.current(event);
     window.addEventListener('keydown', listener);
@@ -80,13 +105,37 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(DRAFT_KEY, exportSheet(sheet));
-      setDraftSaved(true);
-    } catch {
-      setDraftSaved(false);
-    }
-  }, [sheet]);
+    if (!hasWork) return;
+    const last = recorded.current;
+    if (last?.sheet === sheet && last.zoom === zoom && last.referenceUrl === referenceUrl &&
+        last.fileNameForDraft === fileNameForDraft) return;
+    recorded.current = { sheet, zoom, referenceUrl, fileNameForDraft };
+    queue({ sheet, zoom, reference, position: playback.clock.read() });
+  }, [fileNameForDraft, hasWork, playback.clock, queue, reference, referenceUrl, sheet, zoom]);
+
+  useEffect(() => {
+    if (!hasWork) return;
+    const hide = () => {
+      if (document.hidden && !naming.current) flush({ sheet, zoom, reference, position: playback.clock.read() });
+    };
+    const leave = () => { flush(); };
+    document.addEventListener('visibilitychange', hide);
+    window.addEventListener('pagehide', leave);
+    return () => {
+      document.removeEventListener('visibilitychange', hide);
+      window.removeEventListener('pagehide', leave);
+    };
+  }, [flush, hasWork, playback.clock, reference, sheet, zoom]);
+
+  useEffect(() => {
+    if (!hasWork || (namedDraft(sheet.timeline_name) && saveState !== 'saving' && saveState !== 'error')) return;
+    const confirmLeave = (event) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener('beforeunload', confirmLeave);
+    return () => window.removeEventListener('beforeunload', confirmLeave);
+  }, [hasWork, saveState, sheet.timeline_name]);
 
   const localMediaUrl = media?.file ? media.url : undefined;
   useEffect(() => () => { if (localMediaUrl) URL.revokeObjectURL(localMediaUrl); }, [localMediaUrl]);
@@ -128,13 +177,38 @@ export default function App() {
     }
   }
 
-  function resetProject(next) {
+  function leaveEditor(next, keep = false) {
     projectRequest.current += 1;
     playback.pause();
-    playback.seek(0);
-    setSelectedId(null);
-    setMedia(null);
-    commit(next);
+    if (!hasWork) onSwitch(next, keep);
+    else setDraftDialog({ next, keep, exiting: true });
+  }
+
+  async function persistName(name, request = null) {
+    if (naming.current) return;
+    naming.current = true;
+    const next = name === sheet.timeline_name ? sheet : { ...sheet, timeline_name: name };
+    setSavingName(true);
+    const saved = await flush({ sheet: next, zoom, reference, position: playback.clock.read() });
+    naming.current = false;
+    setSavingName(false);
+    if (!saved) {
+      message.error('保存草稿失败。可以导出工程后再退出。');
+      return;
+    }
+    if (request?.exiting) onSwitch(request.next, request.keep);
+    else {
+      recorded.current = { sheet: next, zoom, referenceUrl, fileNameForDraft };
+      commit(next);
+      setDraftDialog(null);
+    }
+  }
+
+  function saveCurrentDraft() {
+    if (savingName || draftDialog) return;
+    playback.pause();
+    if (namedDraft(sheet.timeline_name)) persistName(sheet.timeline_name);
+    else setDraftDialog({ exiting: false });
   }
 
   async function openProject(event) {
@@ -144,11 +218,9 @@ export default function App() {
     if (!file) return;
     const request = ++projectRequest.current;
     try {
-      if (file.size > 20 * 1024 * 1024) throw new Error('工程文件超过 20 MB。');
-      const next = parseSheet(await file.text());
+      const next = await readProjectFile(file);
       if (request !== projectRequest.current) return;
-      resetProject(next);
-      message.success('工程已打开。可重新选择参考音频或视频。');
+      leaveEditor(next, true);
     } catch (error) {
       if (request === projectRequest.current) message.error(error.message);
     }
@@ -167,11 +239,15 @@ export default function App() {
     playback.pause();
     if (!sheet.cues.length) playback.clock.write(0);
     const id = ++mediaSequence.current;
-    setMedia({ ...source, id, status: source.kind === 'bilibili' ? 'ready' : 'loading', seconds: 0, peaks: null });
+    setPreviousFile('');
+    setMediaChanged(true);
+    setMedia(prepareMedia(source, id));
   }
 
   function removeMedia() {
     playback.pause();
+    setPreviousFile('');
+    setMediaChanged(true);
     setMedia(null);
   }
 
@@ -308,6 +384,27 @@ export default function App() {
     setSelectedId(null);
   }
 
+  function copyCue(cut = false) {
+    if (!selected) return;
+    clipboard.current = { cue: selected, seconds: secondsAt(selected.end_frame - selected.start_frame, sheet.fps) };
+    if (cut) removeCue();
+  }
+
+  function pasteAt(frame) {
+    if (!clipboard.current) return;
+    const { cue, seconds } = clipboard.current;
+    run(() => {
+      const inserted = insertCue(sheet, frame);
+      const next = updateCue(inserted.sheet, inserted.cue.id, {
+        end_frame: frame + Math.max(1, frameAt(seconds, sheet.fps)),
+        mode: cue.mode, color: cue.color, end_color: cue.end_color, speed: cue.speed, brightness: cue.brightness,
+      });
+      playback.pause();
+      commit(next);
+      selectCue(inserted.cue);
+    });
+  }
+
   function choosePreset(next) {
     setPreset(next);
     try { localStorage.setItem(PRESET_KEY, next); } catch { /* The current tab still uses the preset. */ }
@@ -319,15 +416,25 @@ export default function App() {
 
   function onKeyboard(event) {
     const target = event.target;
-    if (event.defaultPrevented || event.isComposing || target.closest?.('input, textarea, select, [contenteditable="true"], [role="slider"], [role="combobox"], [role="dialog"]')) return;
+    if (event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
+        target.closest?.('dialog, [role="dialog"]') || draftDialog || shortcutHelp) return;
+    const action = actionShortcut(event, preset);
+    if (target.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="slider"], [role="combobox"]')) {
+      if (action === 'save' && !event.repeat) {
+        event.preventDefault();
+        target.blur();
+        setTimeout(() => saveShortcut.current?.(), 0);
+      }
+      return;
+    }
     const nextPreset = presetShortcut(event);
     if (nextPreset) {
       event.preventDefault();
       choosePreset(nextPreset);
       return;
     }
-    const action = actionShortcut(event, preset);
     if (!action || (event.repeat && !['previousFrame', 'previousFrames', 'nextFrame', 'nextFrames'].includes(action))) return;
+    if (((action === 'copy' || action === 'cutClipboard') && !selected) || (action === 'paste' && !clipboard.current)) return;
     if ((action === 'toggle' || action === 'selectAtPlayhead') && target.closest?.('button, a')) return;
     event.preventDefault();
     const frame = frameAt(playback.clock.read(), sheet.fps);
@@ -337,6 +444,9 @@ export default function App() {
       case 'select': case 'trim': case 'blade': setTool(action); break;
       case 'snap': setSnapping((value) => !value); break;
       case 'cut': cutCue(cueAt(sheet.cues, frame), frame); break;
+      case 'copy': copyCue(); break;
+      case 'cutClipboard': copyCue(true); break;
+      case 'paste': pasteAt(frame); break;
       case 'lift': removeCue(); break;
       case 'ripple': removeCue(true); break;
       case 'toggle': if (media?.status !== 'loading') playback.toggle(); break;
@@ -354,6 +464,16 @@ export default function App() {
       case 'end': seekFrame(sheet.duration_frames); break;
       case 'zoomIn': changeZoom(1); break;
       case 'zoomOut': changeZoom(-1); break;
+      case 'zoomFit':
+        if (zoom === 1) setZoom(zoomBeforeFit.current);
+        else {
+          zoomBeforeFit.current = zoom;
+          setZoom(1);
+        }
+        break;
+      case 'fullscreen': toggleFullscreen(message); break;
+      case 'save': saveCurrentDraft(); break;
+      case 'openProject': inputProject.current.click(); break;
       case 'undo': undo(); break;
       case 'redo': redo(); break;
       case 'clear': setSelectedId(null); break;
@@ -361,13 +481,15 @@ export default function App() {
   }
 
   return (
-    <div className="editor">
+    <div className="editor editor-open">
       <header className="app-bar">
         <div className="app-bar-inner">
-          <div className="brand"><span className="brand-mark" aria-hidden="true"><i /><i /><i /></span><h1><b>IAG</b> 灯光编排</h1></div>
+          <Brand />
           <div className="header-actions">
-            <Button type="text" icon={<FileAddOutlined aria-hidden="true" />} onClick={() => resetProject(makeSheet())}>新建</Button>
+            <Button type="text" icon={<ArrowLeftOutlined aria-hidden="true" />} onClick={() => leaveEditor(null)}>返回草稿</Button>
+            <Button type="text" icon={<FileAddOutlined aria-hidden="true" />} onClick={() => leaveEditor(makeSheet())}>新建</Button>
             <Button icon={<FolderOpenOutlined aria-hidden="true" />} onClick={() => inputProject.current.click()}>打开工程</Button>
+            <FullscreenButton />
             <CloudUploadButton sheet={sheet} />
             <Button type="primary" icon={<DownloadOutlined aria-hidden="true" />} onClick={() => download(sheet)} disabled={!sheet.cues.length}>导出给 IAG</Button>
           </div>
@@ -376,14 +498,24 @@ export default function App() {
 
       <main className="workspace">
         <div className="project-header">
-          <div className="project-title"><CommitField aria-label="工程名称" variant="borderless" placeholder="未命名编排" maxLength={1024} value={sheet.timeline_name} onCommit={(name) => commit({ ...sheet, timeline_name: name.trim() || '未命名编排' })} /></div>
+          <div className="project-title"><CommitField aria-label="工程名称" variant="borderless" placeholder={UNTITLED} maxLength={1024} value={sheet.timeline_name}
+            onCommit={(name) => {
+              const title = name.trim() || UNTITLED;
+              if (title !== sheet.timeline_name) commit({ ...sheet, timeline_name: title });
+            }} /></div>
           <div className="history-actions">
-            <span className="save-state"><span />{draftSaved ? '草稿已存本机' : '请导出保存'}</span>
+            <span className="save-state" role="status"><span />{{
+              idle: '新工程', saving: '正在保存草稿…', error: '草稿保存失败',
+              saved: namedDraft(sheet.timeline_name) ? '草稿已存本机' : '草稿待命名',
+            }[saveState]}</span>
+            <Button type="text" icon={<SaveOutlined aria-hidden="true" />} onClick={saveCurrentDraft} disabled={savingName}>保存草稿</Button>
             <Select aria-label="快捷键套组" className="shortcut-preset" value={preset} options={PRESET_OPTIONS} onChange={choosePreset} popupMatchSelectWidth={false} virtual={false} />
+            <Button type="text" onClick={() => setShortcutHelp(true)}>快捷键</Button>
             <Button type="text" icon={<UndoOutlined />} onClick={undo} disabled={!history.past.length} aria-label="撤销" title="撤销" />
             <Button type="text" icon={<RedoOutlined />} onClick={redo} disabled={!history.future.length} aria-label="重做" title="重做" />
           </div>
         </div>
+        {!media && previousFile && <p className="draft-reference">请重新选择本地参考素材「{previousFile}」。</p>}
         <div className="workbench">
           <Stage
             sheet={sheet}
@@ -410,7 +542,7 @@ export default function App() {
             onUpdate={editCue}
             onRemove={() => removeCue()}
             onResize={resize}
-            onExample={() => resetProject(exampleSheet())}
+            onExample={() => leaveEditor(exampleSheet(), true)}
           />
         </div>
         <Timeline
@@ -439,6 +571,9 @@ export default function App() {
       </main>
       <input hidden ref={inputMedia} type="file" aria-label="选择本地媒体文件" accept="audio/*,video/*,.wav,.mp3,.m4a,.ogg,.flac,.mp4,.webm,.mov,.m4v,.mkv" onChange={openMedia} />
       <input hidden ref={inputProject} type="file" aria-label="选择灯光工程文件" accept=".json,application/json" onChange={openProject} />
+      {draftDialog && <DraftNameDialog name={sheet.timeline_name} exiting={draftDialog.exiting} saving={savingName}
+        onDismiss={() => setDraftDialog(null)} onConfirm={(name) => persistName(name, draftDialog)} />}
+      {shortcutHelp && <ShortcutHelp preset={preset} onClose={() => setShortcutHelp(false)} />}
     </div>
   );
 }

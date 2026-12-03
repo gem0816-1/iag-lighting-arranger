@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PREVIEW_FPS } from './cue-sheet.js';
 
-function createClock() {
-  let seconds = 0;
+function createClock(initialTime) {
+  let seconds = initialTime;
   const listeners = new Set();
   return {
     read: () => seconds,
@@ -24,8 +24,8 @@ function mediaEnd(media) {
   return seconds === 0 ? Infinity : seconds;
 }
 
-export function usePlayback(duration, mediaRef, onError) {
-  const [clock] = useState(createClock);
+export function usePlayback(duration, mediaRef, onError, initialTime = 0) {
+  const [clock] = useState(() => createClock(Math.max(0, Math.min(duration, initialTime))));
   const [direction, setDirection] = useState(0);
   const directionRef = useRef(0);
   const playing = direction !== 0;

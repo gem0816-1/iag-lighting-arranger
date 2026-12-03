@@ -5,7 +5,7 @@ import { cueAt, formatTime, frameAt, MODES, PREVIEW_FPS, secondsAt } from './cue
 import { prepareCueDrag } from './timeline-edit.js';
 import CueOverview from './CueOverview.jsx';
 
-export const ZOOM_LEVELS = [1, 2, 4, 8, 16, 32, 64];
+export const ZOOM_LEVELS = [1, 1.25, 1.5, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64];
 const ZOOM_OPTIONS = ZOOM_LEVELS.map((value) => ({ value, label: value === 1 ? '整段' : `${value}×` }));
 const TOOLS = [
   { id: 'select', label: '选择', icon: <SelectOutlined aria-hidden="true" /> },
@@ -40,7 +40,7 @@ const Waveform = memo(function Waveform({ duration, media, peaks }) {
   );
 });
 
-function Playhead({ clock, duration, playing, viewport, content }) {
+function Playhead({ clock, duration, playing, viewport, content, browsing }) {
   const head = useRef(null);
   useEffect(() => {
     const scroll = viewport.current;
@@ -56,7 +56,7 @@ function Playhead({ clock, duration, playing, viewport, content }) {
       if (position === last) return;
       last = position;
       line.style.transform = `translate3d(${position}px, 0, 0)`;
-      if (playing && width > visible && (position < left || position > left + visible - 12)) {
+      if (playing && !browsing.current && width > visible && (position < left || position > left + visible - 12)) {
         left = Math.max(0, position - visible * 0.1);
         scroll.scrollLeft = left;
       }
@@ -80,7 +80,7 @@ function Playhead({ clock, duration, playing, viewport, content }) {
       resize.disconnect();
       scroll.removeEventListener('scroll', rememberScroll);
     };
-  }, [clock, content, duration, playing, viewport]);
+  }, [browsing, clock, content, duration, playing, viewport]);
   return <div className="playhead" ref={head} aria-hidden="true" />;
 }
 
@@ -113,6 +113,8 @@ export default function Timeline({
   const ghost = useRef(null);
   const gesture = useRef(null);
   const animation = useRef(null);
+  const wheelAnchor = useRef(null);
+  const browsing = useRef(false);
   const duration = secondsAt(sheet.duration_frames, sheet.fps);
   const dense = sheet.cues.length > 200;
   const selectedIndex = dense ? sheet.cues.findIndex((cue) => cue.id === selectedId) : -1;
@@ -121,8 +123,58 @@ export default function Timeline({
 
   useLayoutEffect(() => {
     const element = viewport.current;
-    if (element) element.scrollLeft = element.scrollWidth * playback.clock.read() / duration - element.clientWidth / 2;
+    const anchor = wheelAnchor.current;
+    wheelAnchor.current = null;
+    element.scrollLeft = anchor?.zoom === zoom
+      ? element.scrollWidth * anchor.fraction - anchor.x
+      : element.scrollWidth * playback.clock.read() / duration - element.clientWidth / 2;
   }, [duration, playback.clock, zoom]);
+
+  useLayoutEffect(() => { browsing.current = false; }, [playback.playing]);
+
+  useEffect(() => {
+    const element = viewport.current;
+    let pending = 0;
+    let pan = 0;
+    let scale = 0;
+    let pointer = 0;
+    function applyWheel() {
+      pending = 0;
+      if (pan) {
+        element.scrollLeft += pan;
+        pan = 0;
+      }
+      if (Math.abs(scale) < 10) return;
+      const index = ZOOM_LEVELS.indexOf(zoom) - Math.sign(scale);
+      scale = 0;
+      const next = ZOOM_LEVELS[Math.max(0, Math.min(ZOOM_LEVELS.length - 1, index))];
+      if (next === zoom) return;
+      const x = Math.max(0, Math.min(element.clientWidth, pointer - element.getBoundingClientRect().left));
+      wheelAnchor.current = { x, fraction: (element.scrollLeft + x) / element.scrollWidth, zoom: next };
+      onZoom(next);
+    }
+    function onWheel(event) {
+      if (!event.altKey && !event.ctrlKey && !event.metaKey) return;
+      const unit = event.deltaMode === 1 ? 24 : event.deltaMode === 2 ? element.clientWidth : 1;
+      const delta = (event.deltaY || event.deltaX) * unit;
+      if (!delta || event.defaultPrevented) return;
+      event.preventDefault();
+      if (gesture.current) return;
+      browsing.current = true;
+      if (event.altKey) {
+        scale += delta;
+        pointer = event.clientX;
+      } else {
+        pan += delta;
+      }
+      if (!pending) pending = requestAnimationFrame(applyWheel);
+    }
+    element.addEventListener('wheel', onWheel, { passive: false });
+    return () => {
+      element.removeEventListener('wheel', onWheel);
+      cancelAnimationFrame(pending);
+    };
+  }, [onZoom, zoom]);
 
   useLayoutEffect(() => () => cancelAnimationFrame(animation.current), []);
 
@@ -133,6 +185,10 @@ export default function Timeline({
 
   function startPointer(event) {
     if (event.button !== 0 || gesture.current) return;
+    if (event.pointerType === 'mouse') {
+      event.preventDefault();
+      event.currentTarget.focus({ preventScroll: true });
+    }
     const { left, width } = content.current.getBoundingClientRect();
     const active = { left, framesPerPixel: sheet.duration_frames / width, scroll: viewport.current.scrollLeft, pointer: event.pointerId, x: event.clientX };
     active.originFrame = frameFromScreen(active, event.clientX);
@@ -282,11 +338,11 @@ export default function Timeline({
               ))}
               <div className="cue-ghost" ref={ghost} hidden aria-hidden="true" />
             </div>
-            <Playhead clock={playback.clock} duration={duration} playing={playback.playing} viewport={viewport} content={content} />
+            <Playhead clock={playback.clock} duration={duration} playing={playback.playing} viewport={viewport} content={content} browsing={browsing} />
           </div>
         </div>
       </div>
-      <div className="timeline-footer"><span>拖中间移动 · 拖边缘修剪 · 刀片点击切开</span><span>工程 {rateLabel} fps · 预览 {PREVIEW_FPS} fps</span></div>
+      <div className="timeline-footer"><span><kbd>Ctrl / ⌘</kbd> + 滚轮横移 · <kbd>Alt / Option</kbd> + 滚轮缩放</span><span>工程 {rateLabel} fps · 预览 {PREVIEW_FPS} fps</span></div>
     </section>
   );
 }

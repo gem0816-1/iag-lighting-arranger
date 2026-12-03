@@ -12,9 +12,10 @@
 body { min-width: 320px; margin: 0; }
 button, input { font: inherit; }
 h1, h2, p { margin: 0; }
-.editor { color: #edf3f3; }
+.editor { color: #edf3f3; min-height: 100vh; min-height: 100dvh; }
+.editor-open { display: flex; flex-direction: column; }
 .app-bar { background: #121c25; border-bottom: 1px solid var(--line); }
-.app-bar-inner, .workspace { max-width: 1440px; margin-inline: auto; padding-inline: clamp(16px, 3vw, 44px); }
+.app-bar-inner, .workspace { min-width: 0; padding-inline: clamp(12px, 1.4vw, 28px); }
 .app-bar-inner { min-height: 70px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .brand { display: flex; align-items: center; gap: 11px; flex: 0 0 auto; }
 .brand h1 { font-size: 17px; font-weight: 600; letter-spacing: .04em; }
@@ -39,14 +40,15 @@ h1, h2, p { margin: 0; }
 .cloud-upload-note { margin-block: 0 16px; }
 .cloud-upload-status:not(:empty) { margin-block: 0 12px; }
 .shortcut-preset { min-width: 145px; }
-.workspace { padding-block: 21px 12px; }
-.project-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 15px; }
+.workspace { flex: 1; display: flex; flex-direction: column; padding-block: 16px 12px; }
+.project-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 13px; }
 .project-title { min-width: 0; flex: 1; }
+.history-actions { flex-wrap: wrap; }
 .project-title input.ant-input { padding: 3px 0; font-size: clamp(18px, 3vw, 27px); font-weight: 640; line-height: 1.35; background: transparent; }
 .project-title input.ant-input:focus { outline: 2px solid var(--mint); outline-offset: 3px; }
 .save-state { display: flex; align-items: center; gap: 6px; margin-right: 7px; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .save-state > span { width: 6px; height: 6px; border-radius: 50%; background: #648d82; }
-.workbench { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(285px, 1fr); gap: 13px; align-items: stretch; }
+.workbench { display: grid; grid-template-columns: minmax(0, 1fr) minmax(285px, clamp(290px, 30vw, 460px)); gap: 13px; align-items: stretch; }
 .panel { min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 11px; }
 .panel-heading { min-height: 54px; padding: 8px 15px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .panel-heading h2 { font-size: 14px; font-weight: 650; white-space: nowrap; }
@@ -150,11 +152,74 @@ h1, h2, p { margin: 0; }
 kbd { font: 10px var(--mono); padding: 2px 4px; margin-right: 2px; background: #14212b; border: 1px solid var(--line); border-radius: 3px; }
 .shortcuts kbd:nth-child(2) { margin-left: 6px; }
 
+.draft-start {
+  width: min(100% - 32px, 1040px);
+  margin: clamp(26px, 7vh, 65px) auto;
+}
+.draft-start-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 16px; margin-bottom: 18px; }
+.draft-start-heading h2 { font-size: clamp(22px, 3vw, 32px); line-height: 1.2; margin-bottom: 8px; }
+.draft-start-heading p, .draft-list p, .draft-reference { color: var(--muted); font-size: 13px; }
+.draft-start-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.draft-start-actions .ant-btn, .draft-list .ant-btn { min-height: 40px; }
+.draft-empty, .draft-list { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.draft-empty { padding: 24px; color: var(--muted); }
+.draft-list { list-style: none; margin: 0; padding: 0; }
+.draft-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 15px 18px; }
+.draft-list li + li { border-top: 1px solid var(--line); }
+.draft-list li > div { min-width: 0; overflow-wrap: anywhere; }
+.draft-list strong { font-size: 15px; }
+.draft-list p { margin-top: 4px; }
+.draft-reference { margin: 0 0 10px; overflow-wrap: anywhere; }
+
+.editor-dialog {
+  box-sizing: border-box;
+  width: min(440px, 100% - 32px);
+  max-height: calc(100dvh - 32px);
+  padding: 20px;
+  color: #edf3f3;
+  background: var(--surface);
+  border: 1px solid #4d6879;
+  border-radius: 11px;
+  overflow: auto;
+}
+.editor-dialog:modal { overscroll-behavior: contain; }
+.editor-dialog::backdrop { background: #080d14b8; overflow: hidden; overscroll-behavior: contain; }
+.editor-dialog h2 { font-size: 17px; margin-bottom: 14px; }
+.editor-dialog form { display: grid; gap: 12px; }
+.editor-dialog label { display: grid; gap: 7px; }
+.editor-dialog input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 39px;
+  padding: 6px 10px;
+  background: var(--inset);
+  color: inherit;
+  border: 1px solid #4d6879;
+  border-radius: 6px;
+}
+.editor-dialog input:focus-visible { outline: 2px solid var(--mint); outline-offset: 2px; }
+.dialog-buttons { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.draft-error { color: #ffa5a3; }
+.shortcut-dialog { width: min(600px, 100% - 32px); }
+.shortcut-dialog-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.shortcut-table { margin: 0; }
+.shortcut-table > div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 7px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.shortcut-table dd { margin: 0; }
+.shortcut-table kbd { display: inline-block; }
+
+@media (min-width: 1024px) and (min-height: 650px) {
+  .workbench { flex: 1; }
+  .stage-panel { display: flex; flex-direction: column; }
+  .stage-view { flex: 1; }
+  .stage-view video { max-height: min(52vh, 720px); }
+}
+
 @media (max-width: 720px) {
   .workbench { grid-template-columns: 1fr; }
   .app-bar-inner { flex-wrap: wrap; padding-block: 11px; gap: 8px; }
   .header-actions { flex: 1 1 auto; justify-content: flex-end; flex-wrap: wrap; }
-  .workspace { padding-top: 12px; display: flex; flex-direction: column; }
+  .workspace { padding-top: 12px; }
+  .project-title { flex-basis: 100%; }
   .stage-panel { order: 0; }
   .timeline-panel { margin-top: 12px; }
   .track-labels > div { padding-inline: 7px; }
@@ -179,6 +244,7 @@ kbd { font: 10px var(--mono); padding: 2px 4px; margin-right: 2px; background: #
   .timeline-tools { gap: 4px; }
   .timeline-tools .ant-btn { padding-inline: 8px; }
   .timeline-heading { flex-wrap: wrap; }
+  .timeline-footer { flex-wrap: wrap; }
   .timeline-tools, .timeline-edit-tools { justify-content: flex-start; }
   .history-actions { gap: 4px; }
   .shortcut-preset { min-width: 127px; }

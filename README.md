@@ -2,11 +2,13 @@
 
 [打开在线编排器](https://gem0816-1.github.io/iag-lighting-arranger/)
 
-1. 打开网页，选一段本地音频或视频，也可以点「导入网址」。已有的 Resolve `.iagcue.json` 可以直接打开。
+1. 在开始页新建编排、打开 `.iagcue.json` 或继续编辑旧草稿。进入编排器后可以选择本地音频、视频或导入网址。
 2. 播放或点击时间轴定位，再点「添加灯效」。拖动灯效可移动，选中后可改开始和结束时间、颜色、亮度及效果。
 3. 点「导出给 IAG」，把 `.iagcue.json` 传到手机，在 IAG App 的「编排」页导入。
 
-时间轴沿用 Resolve Cue v1 的单轨。新工程默认 60 fps，旧工程保留导入时的帧率。灯效预览以 60 fps 为目标，实际画面刷新随设备和浏览器变化。留白是黑场，工程草稿存于当前浏览器。重开草稿后可再选素材或粘贴网址。
+时间轴沿用 Resolve Cue v1 的单轨。新工程默认 60 fps，旧工程保留导入时的帧率。灯效预览以 60 fps 为目标，实际画面刷新随设备和浏览器变化。留白是黑场。
+
+电脑版编辑区铺满窗口，也可点「全屏」。草稿自动保存在当前浏览器。点「返回草稿」可以命名并保存，重开时可继续上次的播放位置、缩放和在线参考地址。本地素材可按原文件名重新选择。直接关网页时，未命名草稿使用浏览器的离开提示。
 
 ## 时间轴编辑
 
@@ -22,7 +24,9 @@
 | 删除并留空 | `Backspace` | `Delete` | `Shift+Backspace` |
 | 波纹删除 | `Delete` | `Shift+Delete` | `Backspace` |
 
-空格播放或暂停，`J` 倒放灯效预览，`K` 暂停，`L` 正向播放。`J` 倒放时参考视频或音频保持暂停，停下时定位到播放头。左右方向键逐帧，上下方向键跳到相邻编辑点，`Enter` 选中播放头下的灯效。输入框可照常打字。可在工具栏切换工具并使用刀片完成分割。
+鼠标在时间轴上时，`Ctrl/Cmd + 滚轮` 横移，`Alt/Option + 滚轮` 以鼠标位置缩放。Resolve 套组里 `Shift+Z` 显示整段或恢复缩放，`Ctrl/Cmd+C/X/V` 可复制、剪切和粘贴灯效。`Ctrl/Cmd+S` 保存草稿。编辑器内的「快捷键」面板列出当前套组的完整按键。
+
+空格播放或暂停，`J` 倒放灯效预览，`K` 暂停，`L` 正向播放。`J` 倒放时参考视频或音频保持暂停，停下时定位到播放头。左右方向键逐帧，上下方向键跳到相邻编辑点，`Enter` 选中播放头下的灯效。
 
 [DaVinci Resolve 编辑指南](https://documents.blackmagicdesign.com/UserManuals/DaVinciResolveEditorsGuide.pdf) · [Premiere Pro 快捷键](https://helpx.adobe.com/premiere/desktop/get-started/keyboard-shortcuts/default-keyboard-shortcuts.html) · [Final Cut Pro 快捷键](https://support.apple.com/guide/final-cut-pro/ver90ba5929/mac)
 

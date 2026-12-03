@@ -29,6 +29,7 @@ test('a user-selected lamp follows playback and paused edits, then blanks on dis
     window.iagChooserRequests = 0;
   });
   await page.goto('./');
+  await page.getByRole('button', { name: '新建', exact: true }).click();
   const project = { version: 1, duration_frames: 240, fps: { numerator: 60, denominator: 1 }, cues: [
     { start_frame: 0, end_frame: 30, mode: 'solid', color: '#FF0000', brightness: 50 },
     { start_frame: 30, end_frame: 150, mode: 'breathing', color: '#0000FF', speed: 10 },

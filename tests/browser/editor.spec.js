@@ -43,6 +43,7 @@ test('opens from a Pages subdirectory and creates a cue in sync with local WAV',
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('request', (request) => requests.push(request.url()));
   await page.goto('./');
+  await page.getByRole('button', { name: '新建', exact: true }).click();
   await page.getByLabel('选择本地媒体文件').setInputFiles(referenceAudio());
   await expect(page.locator('.waveform path')).toBeVisible();
   await page.getByRole('button', { name: '播放', exact: true }).click();
@@ -90,6 +91,7 @@ test('opens existing Resolve cues, rejects overlaps, moves cues, and restores th
     ],
   };
   await page.goto('./');
+  await page.getByRole('button', { name: '新建', exact: true }).click();
   const input = page.getByLabel('选择灯光工程文件');
   await input.setInputFiles({ name: '旧工程.iagcue.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(original)) });
   await expect(page.getByLabel('工程名称')).toHaveValue('旧工程');
@@ -122,7 +124,9 @@ test('opens existing Resolve cues, rejects overlaps, moves cues, and restores th
 
   await input.setInputFiles({ name: '错误.iagcue.json', mimeType: 'application/json', buffer: Buffer.from('{bad}') });
   await expect(page.getByText('文件不是有效的 JSON。')).toBeVisible();
+  await expect(page.locator('.save-state')).toHaveText('草稿已存本机');
   await page.reload();
+  await page.getByRole('button', { name: '继续编辑 旧工程' }).click();
   await expect(page.getByLabel('工程名称')).toHaveValue('旧工程');
   await expect(cue).toHaveCount(1);
 });
@@ -130,6 +134,7 @@ test('opens existing Resolve cues, rejects overlaps, moves cues, and restores th
 test('keeps all editing controls within a narrow viewport', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('./');
+  await page.getByRole('button', { name: '新建', exact: true }).click();
   await page.getByRole('button', { name: '试用示例' }).click();
   await page.getByRole('button', { name: /^渐变 ·/ }).click();
   await expect(page.getByRole('heading', { name: '灯效属性' })).toBeVisible();
@@ -152,6 +157,7 @@ test('plays and seeks direct HTTPS media and leaves its URL out of the IAG file'
     await route.fulfill({ status: 206, body: buffer.subarray(start, end + 1), headers });
   });
   await page.goto('./');
+  await page.getByRole('button', { name: '新建', exact: true }).click();
   await loadReference(page, source);
 
   const play = page.getByRole('button', { name: '播放', exact: true });
@@ -176,6 +182,7 @@ test('embeds Bilibili and locates the editor at the time entered from the video'
   await page.route('https://player.bilibili.com/player.html?*', (route) => route.fulfill({ body: 'Bilibili frame fixture', contentType: 'text/html' }));
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('./');
+  await page.getByRole('button', { name: '新建', exact: true }).click();
   await loadReference(page, 'https://www.bilibili.com/video/BV1B7411m7LV/?p=2');
   const frame = page.locator('iframe[title="B 站参考视频"]');
   await expect(frame).toHaveAttribute('src', 'https://player.bilibili.com/player.html?bvid=BV1B7411m7LV&p=2&poster=1&autoplay=0&danmaku=0');
@@ -194,6 +201,7 @@ test('embeds Bilibili and locates the editor at the time entered from the video'
 test('opens the setup page for the current browser from the Bilibili download link', async ({ page }) => {
   await page.route('https://player.bilibili.com/player.html?*', (route) => route.fulfill({ body: 'Bilibili frame fixture', contentType: 'text/html' }));
   await page.goto('./');
+  await page.getByRole('button', { name: '新建', exact: true }).click();
   await loadReference(page, 'https://www.bilibili.com/video/BV1GJ411x7h7/');
   const agent = await page.evaluate(() => navigator.userAgent);
   const firefox = /Firefox\//.test(agent);
@@ -210,6 +218,7 @@ test('opens the setup page for the current browser from the Bilibili download li
 
 test('switches presets, cuts with the blade, and makes a ripple trim with the pointer', async ({ page }) => {
   await page.goto('./');
+  await page.getByRole('button', { name: '新建', exact: true }).click();
   await page.getByRole('button', { name: '试用示例', exact: true }).click();
   await page.keyboard.press('b');
   await expect(page.getByRole('button', { name: '刀片', exact: true })).toHaveAttribute('aria-pressed', 'true');
@@ -242,7 +251,9 @@ test('switches presets, cuts with the blade, and makes a ripple trim with the po
   await expect(page.getByRole('button', { name: '选择', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('Backspace');
   await expect(page.locator('.cue-block')).toHaveCount(3);
+  await expect(page.locator('.save-state')).toHaveText('草稿已存本机');
   await page.reload();
+  await page.getByRole('button', { name: '继续编辑 色彩排练' }).click();
   await expect(page.locator('.shortcut-preset')).toContainText('Final Cut Pro');
 });
 
@@ -271,6 +282,7 @@ test('follows the Bilibili bridge in both directions and retains existing cues',
     contentType: 'text/html',
   }));
   await page.goto('./');
+  await page.getByRole('button', { name: '新建', exact: true }).click();
   await page.getByRole('button', { name: '添加灯效', exact: true }).click();
   await loadReference(page, 'https://www.bilibili.com/video/BV1GJ411x7h7/');
   await expect(page.getByText('B 站已自动同步')).toBeVisible();
@@ -337,6 +349,7 @@ test('uses the YouTube clock when duration arrives after play and handles blocke
   });
 
   await page.goto('./');
+  await page.getByRole('button', { name: '新建', exact: true }).click();
   await loadReference(page, 'https://youtu.be/M7lc1UVf-VE');
   await page.getByRole('button', { name: '播放', exact: true }).click();
   await expect(page.getByLabel('播放位置')).toContainText('/ 02:06.000');

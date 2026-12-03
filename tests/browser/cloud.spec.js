@@ -21,6 +21,7 @@ test('uploads the exported project and explains publication when cloud upload is
   });
 
   await page.goto('./');
+  await page.getByRole('button', { name: '新建', exact: true }).click();
   const trigger = page.getByRole('button', { name: '上传到云端', exact: true });
   await expect(trigger).toBeDisabled();
   await page.getByRole('button', { name: '试用示例', exact: true }).click();
