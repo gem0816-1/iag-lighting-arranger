@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { App as AntApp, Button, Select } from 'antd';
 import { ArrowLeftOutlined, DownloadOutlined, FileAddOutlined, FolderOpenOutlined, RedoOutlined, SaveOutlined, UndoOutlined } from '@ant-design/icons';
 import CloudUploadButton from './CloudUploadButton.jsx';
@@ -8,9 +8,10 @@ import ShortcutHelp from './ShortcutHelp.jsx';
 import Stage from './Stage.jsx';
 import Timeline, { ZOOM_LEVELS } from './Timeline.jsx';
 import {
-  cueAt, exampleSheet, exportSheet, fileName, frameAt, insertCue, makeSheet, moveCueOverwrite,
-  removeCueFromSheet, resizeSheet, secondsAt, splitCue, trimCue, updateCue,
+  cueAt, exampleSheet, exportSheet, fileName, frameAt, insertColorPattern, insertCue, makeSheet, moveCueOverwrite,
+  removeCueFromSheet, resizeSheet, secondsAt, setSheetLyrics, splitCue, trimCue, updateCue,
 } from './cue-sheet.js';
+import { exportLyrics, makeLyric, MAX_LYRIC_MS, readLyricsFile, sortLyrics } from './lyrics.js';
 import { measureWaveform, usePlayback } from './playback.js';
 import { actionShortcut, presetShortcut, SHORTCUT_PRESETS } from './shortcuts.js';
 import { editPoints, neighborEdit } from './timeline-edit.js';
@@ -20,6 +21,8 @@ import { parseReferenceLink } from './reference-links.js';
 const PRESET_KEY = 'iag-web-arranger:shortcut-preset';
 const UNDO_LIMIT = 30;
 const PRESET_OPTIONS = Object.entries(SHORTCUT_PRESETS).map(([value, preset]) => ({ value, label: preset.label }));
+const LyricEditor = lazy(() => import('./LyricEditor.jsx'));
+const ColorPatternEditor = lazy(() => import('./ColorPatternEditor.jsx'));
 
 function initialPreset() {
   try {
@@ -41,11 +44,11 @@ function restoreMedia(reference) {
   catch { return null; }
 }
 
-function download(sheet) {
-  const url = URL.createObjectURL(new Blob([exportSheet(sheet)], { type: 'application/json;charset=utf-8' }));
+function downloadText(content, name, type = 'text/plain;charset=utf-8') {
+  const url = URL.createObjectURL(new Blob([content], { type }));
   const link = document.createElement('a');
   link.href = url;
-  link.download = fileName(sheet.timeline_name);
+  link.download = name;
   document.body.append(link);
   link.click();
   link.remove();
@@ -70,20 +73,26 @@ function Editor({ draft, onSwitch, clipboard }) {
   const [zoom, setZoom] = useState(() => ZOOM_LEVELS.includes(draft.zoom) ? draft.zoom : 1);
   const [draftDialog, setDraftDialog] = useState(null);
   const [shortcutHelp, setShortcutHelp] = useState(false);
+  const [lyricEditor, setLyricEditor] = useState(null);
+  const [colorPattern, setColorPattern] = useState(null);
   const [savingName, setSavingName] = useState(false);
   const naming = useRef(false);
   const noticeConflict = useCallback(() => message.info('这份草稿在另一个标签页更新过，本次编辑已另存为一份草稿。'), [message]);
   const { saveState, queue, flush } = useDraftSave(draft, noticeConflict);
   const inputMedia = useRef(null);
   const inputProject = useRef(null);
+  const inputLyrics = useRef(null);
   const mediaRef = useRef(null);
   const mediaSequence = useRef(media?.id ?? 0);
   const projectRequest = useRef(0);
+  const lyricRequest = useRef(0);
+  const latestSheet = useRef(sheet);
   const keyboard = useRef(null);
   const saveShortcut = useRef(null);
   const zoomBeforeFit = useRef(1);
   const duration = secondsAt(sheet.duration_frames, sheet.fps);
   const selected = sheet.cues.find((cue) => cue.id === selectedId);
+  const hasClips = Boolean(sheet.cues.length || sheet.lyrics?.length);
   const playback = usePlayback(duration, mediaRef, (text) => message.error(text), draft.position);
   const boundaries = useMemo(() => editPoints(sheet), [sheet]);
   const hasWork = Boolean(draft.keep || history.past.length || history.future.length || mediaChanged);
@@ -97,6 +106,7 @@ function Editor({ draft, onSwitch, clipboard }) {
   useLayoutEffect(() => {
     keyboard.current = onKeyboard;
     saveShortcut.current = saveCurrentDraft;
+    latestSheet.current = sheet;
   });
   useEffect(() => {
     const listener = (event) => keyboard.current(event);
@@ -139,6 +149,7 @@ function Editor({ draft, onSwitch, clipboard }) {
 
   const localMediaUrl = media?.file ? media.url : undefined;
   useEffect(() => () => { if (localMediaUrl) URL.revokeObjectURL(localMediaUrl); }, [localMediaUrl]);
+  useEffect(() => () => { lyricRequest.current += 1; }, []);
 
   function commit(next) {
     setHistory((current) => next === current.sheet ? current : {
@@ -179,6 +190,7 @@ function Editor({ draft, onSwitch, clipboard }) {
 
   function leaveEditor(next, keep = false) {
     projectRequest.current += 1;
+    lyricRequest.current += 1;
     playback.pause();
     if (!hasWork) onSwitch(next, keep);
     else setDraftDialog({ next, keep, exiting: true });
@@ -226,6 +238,77 @@ function Editor({ draft, onSwitch, clipboard }) {
     }
   }
 
+  async function importLyrics(event) {
+    const input = event.currentTarget;
+    const file = input.files[0];
+    input.value = '';
+    if (!file) return;
+    const request = ++lyricRequest.current;
+    try {
+      const lyrics = await readLyricsFile(file, Math.round(duration * 1000));
+      if (request !== lyricRequest.current) return;
+      const next = setSheetLyrics(latestSheet.current, lyrics);
+      playback.pause();
+      commit(next);
+      message.success(`已导入 ${lyrics.length} 段歌词，可撤销。`);
+    } catch (error) {
+      if (request === lyricRequest.current) message.error(error.message);
+    }
+  }
+
+  function openLyric(lyric) {
+    if (lyricEditor) return;
+    lyricRequest.current += 1;
+    playback.pause();
+    if (lyric) {
+      playback.seek(lyric.startMs / 1000);
+      setLyricEditor(lyric);
+      return;
+    }
+    const startMs = Math.min(MAX_LYRIC_MS - 1, Math.round(playback.clock.read() * 1000));
+    const nextStart = sheet.lyrics?.find((line) => line.startMs > startMs)?.startMs ?? MAX_LYRIC_MS;
+    setLyricEditor({ startMs, endMs: Math.min(nextStart, startMs + 2000), text: '' });
+  }
+
+  function saveLyric(line) {
+    const lyric = makeLyric(line);
+    const clips = sheet.lyrics ?? [];
+    const updated = line.id ? clips.map((clip) => clip.id === lyric.id ? lyric : clip) : [...clips, lyric];
+    const next = setSheetLyrics(sheet, sortLyrics(updated));
+    commit(next);
+    playback.seek(lyric.startMs / 1000, secondsAt(next.duration_frames, next.fps));
+    closeLyric();
+  }
+
+  function deleteLyric(id) {
+    commit(setSheetLyrics(sheet, sheet.lyrics.filter((lyric) => lyric.id !== id)));
+    closeLyric();
+  }
+
+  function closeLyric() {
+    setLyricEditor({ ...lyricEditor, closing: true });
+  }
+
+  function openColorPattern() {
+    if (colorPattern) return;
+    playback.pause();
+    const start = selected ? secondsAt(selected.start_frame, sheet.fps) : playback.clock.read();
+    const end = selected ? secondsAt(selected.end_frame, sheet.fps) : Math.min(86_400, start + 2);
+    setColorPattern({ start: Number(start.toFixed(3)), end: Number(end.toFixed(3)), replacedId: selected?.id });
+  }
+
+  function saveColorPattern(values) {
+    const next = insertColorPattern(sheet, values, colorPattern.replacedId);
+    commit(next.sheet);
+    selectCue(next.cue);
+    playback.seek(secondsAt(next.cue.start_frame, next.sheet.fps), secondsAt(next.sheet.duration_frames, next.sheet.fps));
+    closeColorPattern();
+  }
+
+  function closeColorPattern() {
+    setColorPattern({ ...colorPattern, closing: true });
+  }
+
   function openMedia(event) {
     const input = event.currentTarget;
     const file = input.files[0];
@@ -237,7 +320,7 @@ function Editor({ draft, onSwitch, clipboard }) {
 
   function loadMedia(source) {
     playback.pause();
-    if (!sheet.cues.length) playback.clock.write(0);
+    if (!hasClips) playback.clock.write(0);
     const id = ++mediaSequence.current;
     setPreviousFile('');
     setMediaChanged(true);
@@ -265,7 +348,7 @@ function Editor({ draft, onSwitch, clipboard }) {
     }
     setMedia((current) => current?.id === id ? { ...current, status: 'ready', seconds } : current);
     let limit = duration;
-    if (seconds <= 86_400 && (!sheet.cues.length || (media.kind === 'bilibili' && seconds > duration))) {
+    if (seconds <= 86_400 && (!hasClips || ((!sheet.cues.length || media.kind === 'bilibili') && seconds > duration))) {
       const next = resizeSheet(sheet, Math.max(secondsAt(1, sheet.fps), seconds));
       commit(next);
       limit = secondsAt(next.duration_frames, next.fps);
@@ -417,7 +500,7 @@ function Editor({ draft, onSwitch, clipboard }) {
   function onKeyboard(event) {
     const target = event.target;
     if (event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
-        target.closest?.('dialog, [role="dialog"]') || draftDialog || shortcutHelp) return;
+        target.closest?.('dialog, [role="dialog"]') || draftDialog || shortcutHelp || lyricEditor || colorPattern) return;
     const action = actionShortcut(event, preset);
     if (target.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="slider"], [role="combobox"]')) {
       if (action === 'save' && !event.repeat) {
@@ -434,6 +517,7 @@ function Editor({ draft, onSwitch, clipboard }) {
       return;
     }
     if (!action || (event.repeat && !['previousFrame', 'previousFrames', 'nextFrame', 'nextFrames'].includes(action))) return;
+    if (target.closest?.('[data-lyric]') && ['lift', 'ripple', 'copy', 'cutClipboard', 'cut'].includes(action)) return;
     if (((action === 'copy' || action === 'cutClipboard') && !selected) || (action === 'paste' && !clipboard.current)) return;
     if ((action === 'toggle' || action === 'selectAtPlayhead') && target.closest?.('button, a')) return;
     event.preventDefault();
@@ -490,8 +574,10 @@ function Editor({ draft, onSwitch, clipboard }) {
             <Button type="text" icon={<FileAddOutlined aria-hidden="true" />} onClick={() => leaveEditor(makeSheet())}>新建</Button>
             <Button icon={<FolderOpenOutlined aria-hidden="true" />} onClick={() => inputProject.current.click()}>打开工程</Button>
             <FullscreenButton />
-            <CloudUploadButton sheet={sheet} />
-            <Button type="primary" icon={<DownloadOutlined aria-hidden="true" />} onClick={() => download(sheet)} disabled={!sheet.cues.length}>导出给 IAG</Button>
+            <CloudUploadButton sheet={sheet} referenceVideo={media?.kind !== 'audio' ? referenceUrl : null}
+              onAssociate={(videoUrl) => { if (videoUrl !== sheet.videoUrl) commit({ ...sheet, videoUrl }); }} />
+            <Button type="primary" icon={<DownloadOutlined aria-hidden="true" />} disabled={!sheet.cues.length}
+              onClick={() => downloadText(exportSheet(sheet), fileName(sheet.timeline_name), 'application/json;charset=utf-8')}>导出给 IAG</Button>
           </div>
         </div>
       </header>
@@ -563,6 +649,11 @@ function Editor({ draft, onSwitch, clipboard }) {
           onSplit={cutCue}
           onAdd={addCue}
           onSeek={playback.seek}
+          onColorPattern={openColorPattern}
+          onAddLyric={() => openLyric()}
+          onEditLyric={openLyric}
+          onImportLyrics={() => inputLyrics.current.click()}
+          onExportLyrics={(format) => downloadText(exportLyrics(sheet.lyrics, format), fileName(sheet.timeline_name, format))}
         />
         <footer className="workspace-footer">
           <span>本地文件仅在浏览器读取</span>
@@ -571,9 +662,16 @@ function Editor({ draft, onSwitch, clipboard }) {
       </main>
       <input hidden ref={inputMedia} type="file" aria-label="选择本地媒体文件" accept="audio/*,video/*,.wav,.mp3,.m4a,.ogg,.flac,.mp4,.webm,.mov,.m4v,.mkv" onChange={openMedia} />
       <input hidden ref={inputProject} type="file" aria-label="选择灯光工程文件" accept=".json,application/json" onChange={openProject} />
+      <input hidden ref={inputLyrics} type="file" aria-label="选择歌词文件" accept=".lrc,.srt" onChange={importLyrics} />
       {draftDialog && <DraftNameDialog name={sheet.timeline_name} exiting={draftDialog.exiting} saving={savingName}
         onDismiss={() => setDraftDialog(null)} onConfirm={(name) => persistName(name, draftDialog)} />}
       {shortcutHelp && <ShortcutHelp preset={preset} onClose={() => setShortcutHelp(false)} />}
+      <Suspense fallback={<p className="timeline-editor-loading" role="status">正在打开编辑窗口…</p>}>
+        {lyricEditor && <LyricEditor lyric={lyricEditor} open={!lyricEditor.closing} onSave={saveLyric} onDelete={deleteLyric}
+          onClose={closeLyric} afterClose={() => setLyricEditor(null)} />}
+        {colorPattern && <ColorPatternEditor start={colorPattern.start} end={colorPattern.end} replacing={Boolean(colorPattern.replacedId)}
+          open={!colorPattern.closing} onSave={saveColorPattern} onClose={closeColorPattern} afterClose={() => setColorPattern(null)} />}
+      </Suspense>
     </div>
   );
 }

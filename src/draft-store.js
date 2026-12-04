@@ -1,4 +1,5 @@
-import { cueDocument, makeSheet, parseSheet, secondsAt } from './cue-sheet.js';
+import { cueDocument, makeSheet, parseSheet, secondsAt, setSheetLyrics } from './cue-sheet.js';
+import { makeLyric, sortLyrics } from './lyrics.js';
 
 const LEGACY_KEY = 'iag-web-arranger:draft:v1';
 const LEGACY_ID = 'legacy-v1';
@@ -68,7 +69,14 @@ export async function saveDraft(draft) {
         return;
       }
       entries.put(entry);
-      transaction.objectStore('projects').put(cueDocument(sheet), id);
+      const projects = transaction.objectStore('projects');
+      projects.put(cueDocument(sheet), id);
+      // Keep the v1 project readable on its original key, including by older editors.
+      const detailsKey = ['editor', id];
+      if (sheet.lyrics?.length || sheet.videoUrl) {
+        const lyrics = sheet.lyrics?.map(({ startMs, endMs, text }) => ({ startMs, endMs, text }));
+        projects.put({ lyrics, videoUrl: sheet.videoUrl }, detailsKey);
+      } else projects.delete(detailsKey);
     };
   });
   return entry;
@@ -101,10 +109,15 @@ export async function listDrafts() {
 export async function loadDraft(id) {
   const db = await database();
   const transaction = db.transaction(['entries', 'projects']);
-  const [entry, project] = await Promise.all([
+  const projects = transaction.objectStore('projects');
+  const [entry, project, details] = await Promise.all([
     resultOf(transaction.objectStore('entries').get(id)),
-    resultOf(transaction.objectStore('projects').get(id)),
+    resultOf(projects.get(id)),
+    resultOf(projects.get(['editor', id])),
   ]);
   if (!entry || !project) throw new Error('找不到这份草稿。');
-  return { ...entry, sheet: parseSheet(JSON.stringify(project)) };
+  let sheet = parseSheet(JSON.stringify(project));
+  if (details?.lyrics?.length) sheet = setSheetLyrics(sheet, sortLyrics(details.lyrics.map(makeLyric)));
+  if (details?.videoUrl) sheet.videoUrl = details.videoUrl;
+  return { ...entry, sheet };
 }

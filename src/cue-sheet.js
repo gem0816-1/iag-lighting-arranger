@@ -1,3 +1,5 @@
+import { lyricEndMs } from './lyrics.js';
+
 export const MODES = {
   solid: '常亮',
   breathing: '呼吸',
@@ -10,6 +12,7 @@ export const MODES = {
 
 export const DEFAULT_COLOR = '#67E6B1';
 export const PREVIEW_FPS = 60;
+export const COLOR_PATTERNS = { alternate: '多色交替', gradient: '循环渐变', pulse: '彩色脉冲' };
 const SPEEDS = { breathing: 5, flash: 6, fast_flash: 6, slow_flash: 20 };
 const MAX_CUES = 50_000;
 const MAX_SECONDS = 86_400;
@@ -132,22 +135,23 @@ function assertNonOverlapping(cues) {
 }
 
 export function cueDocument(sheet) {
+  const { version, fps, start_frame, timecode_start, timeline_name, duration_frames } = sheet;
   const cues = sheet.cues.map(({ start_frame, end_frame, mode, color, end_color, speed, brightness }) => ({
     start_frame, end_frame, mode, color, brightness,
     ...(end_color === null ? {} : { end_color }),
     ...(speed === null ? {} : { speed }),
   }));
-  return { ...sheet, cues };
+  return { version, fps, start_frame, timecode_start, timeline_name, duration_frames, cues };
 }
 
 export function exportSheet(sheet) {
   return `${JSON.stringify(cueDocument(sheet), null, 2)}\n`;
 }
 
-export function fileName(title) {
+export function fileName(title, extension = 'iagcue.json') {
   const clean = title.replace(/[^\S ]|[<>:"/\\|?*]|\p{Cc}/gu, '_').replace(/^[. ]+|[. ]+$/g, '').slice(0, 100);
   const reserved = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
-  return `${clean && !reserved.test(clean) ? clean : 'IAG-灯光编排'}.iagcue.json`;
+  return `${clean && !reserved.test(clean) ? clean : 'IAG-灯光编排'}.${extension}`;
 }
 
 function floorIndex(cues, frame) {
@@ -215,6 +219,48 @@ function editSheet(sheet, cues) {
   return { ...sheet, cues };
 }
 
+export function insertColorPattern(sheet, { start, end, interval, mode, colors, brightness }, replacedId) {
+  const { fps } = sheet;
+  const maxFrame = Math.floor(MAX_SECONDS * fps.numerator / fps.denominator);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start || end > MAX_SECONDS) {
+    throw new Error('灯效结束时间须晚于开始时间，并在 24 小时内。');
+  }
+  const from = integer(frameAt(start, fps), 0, maxFrame - 1, '多色灯效起点');
+  const to = integer(frameAt(end, fps), from + 1, maxFrame, '多色灯效终点');
+  if (!Object.hasOwn(COLOR_PATTERNS, mode)) throw new Error('请选择多色灯效类型。');
+  const step = frameAt(interval, fps);
+  const minimum = mode === 'pulse' ? 2 : 1;
+  if (!Number.isFinite(interval) || step < minimum || step > maxFrame) {
+    throw new Error(`每色时长至少需要 ${minimum} 帧，最长为 24 小时。`);
+  }
+  if (!Array.isArray(colors) || colors.length < 2 || colors.length > 8) throw new Error('请选择 2–8 种颜色。');
+  const palette = colors.map((color) => rgbHex(color, '序列颜色'));
+  const cues = sheet.cues.filter((cue) => cue.id !== replacedId);
+  if (cues.some((cue) => cue.start_frame < to && from < cue.end_frame)) {
+    throw new Error('这个范围与已有灯效重叠。请调整起止时间。');
+  }
+  const count = Math.ceil((to - from) / step);
+  if (cues.length + count > MAX_CUES) throw new Error('生成后会超过 50,000 个灯效，请缩短范围或增大每色时长。');
+  const first = cues.length;
+  const duration_frames = Math.max(sheet.duration_frames, to);
+  for (let index = 0; index < count; index += 1) {
+    const start_frame = from + index * step;
+    const color = palette[index % palette.length];
+    const end_frame = Math.min(to, start_frame + (mode === 'pulse' ? Math.ceil(step / 2) : step));
+    const cue = { start_frame, end_frame, mode: 'solid', color, brightness };
+    if (mode === 'gradient') {
+      cue.mode = 'gradient';
+      cue.end_color = palette[(index + 1) % palette.length];
+      if (end_frame < start_frame + step) {
+        cue.end_color = sampleColor({ ...cue, end_frame: start_frame + step, brightness: 100 }, end_frame, fps, false);
+      }
+    }
+    cues.push(decodeCue(cue, cues.length, duration_frames));
+  }
+  const cue = cues[first];
+  return { sheet: editSheet({ ...sheet, duration_frames }, cues), cue };
+}
+
 export function splitCue(sheet, cue, frame) {
   const index = sheet.cues.indexOf(cue);
   if (index < 0 || !Number.isSafeInteger(frame) || frame <= cue.start_frame || frame >= cue.end_frame) return sheet;
@@ -277,7 +323,18 @@ export function resizeSheet(sheet, seconds) {
   if (duration_frames < minFrame) throw new Error('工程时长须覆盖最后一个灯效，且至少保留一帧。');
   const maxFrame = Math.floor(MAX_SECONDS * sheet.fps.numerator / sheet.fps.denominator);
   integer(duration_frames, minFrame, maxFrame, '工程时长');
+  if (duration_frames < lyricsEndFrame(sheet, sheet.lyrics ?? [])) throw new Error('工程时长须覆盖最后一句歌词。');
   return duration_frames === sheet.duration_frames ? sheet : { ...sheet, duration_frames };
+}
+
+function lyricsEndFrame(sheet, lyrics) {
+  return Math.ceil(lyricEndMs(lyrics) * sheet.fps.numerator / (1000 * sheet.fps.denominator));
+}
+
+export function setSheetLyrics(sheet, lyrics) {
+  const end = lyricsEndFrame(sheet, lyrics);
+  const resized = end > sheet.duration_frames ? resizeSheet(sheet, secondsAt(end, sheet.fps)) : sheet;
+  return { ...resized, lyrics };
 }
 
 function rgb(color) {

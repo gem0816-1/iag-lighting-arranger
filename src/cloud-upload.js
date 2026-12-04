@@ -1,4 +1,14 @@
+import { parseReferenceLink } from './reference-links.js';
+
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
+
+export function arrangementVideoUrl(value) {
+  if (typeof value !== 'string' || !value.trim()) throw new Error('请填写与灯效对应的视频链接。');
+  const reference = parseReferenceLink(value);
+  if (reference.kind === 'audio') throw new Error('请填写视频链接。');
+  if (reference.url.length > 2048) throw new Error('视频链接最长为 2048 个字符。');
+  return reference.url;
+}
 
 export function cloudUploadConfig(configuredBase, pageUrl) {
   const value = configuredBase?.trim();

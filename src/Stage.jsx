@@ -80,6 +80,39 @@ function TimeReadout({ clock, duration }) {
   return <output className="time-readout" aria-label="播放位置" aria-live="off"><strong ref={value} /><span> / {formatTime(duration, true)}</span></output>;
 }
 
+function LyricsPreview({ clock, lyrics }) {
+  const caption = useRef(null);
+  useLayoutEffect(() => {
+    const element = caption.current;
+    let rangeStart = Infinity;
+    let rangeEnd = -Infinity;
+    function paint() {
+      const now = Math.floor(clock.read() * 1000 + 1e-7);
+      if (now >= rangeStart && now < rangeEnd) return;
+      rangeStart = 0;
+      rangeEnd = Infinity;
+      const visible = [];
+      for (const lyric of lyrics) {
+        if (lyric.startMs > now) {
+          rangeEnd = Math.min(rangeEnd, lyric.startMs);
+          break;
+        }
+        rangeStart = Math.max(rangeStart, lyric.startMs);
+        if (lyric.endMs <= now) rangeStart = Math.max(rangeStart, lyric.endMs);
+        else {
+          visible.push(lyric.text);
+          rangeEnd = Math.min(rangeEnd, lyric.endMs);
+        }
+      }
+      const text = visible.join('\n');
+      if (element.textContent !== text) element.textContent = text;
+    }
+    paint();
+    return clock.subscribe(paint);
+  }, [clock, lyrics]);
+  return <div className="lyric-preview" role="region" aria-label="歌词预览" ref={caption} />;
+}
+
 export default function Stage({
   sheet, playback, duration, media, mediaRef, onMedia, onLink, onRemoveMedia, onMetadata, onMediaError,
   onEmbeddedReady, onDuration, onBilibiliSync, onEmbeddedError, onEmbeddedBlocked, onLocate,
@@ -135,6 +168,7 @@ export default function Stage({
         )}
         <LightPreview sheet={sheet} clock={playback.clock} playing={playback.playing} />
       </div>
+      {sheet.lyrics?.length > 0 && <LyricsPreview clock={playback.clock} lyrics={sheet.lyrics} />}
       {bilibili && (synced
         ? <p className="bilibili-sync-status" role="status">B 站已自动同步</p>
         : <BilibiliPosition key={media.id} url={media.url} onLocate={onLocate} waiting={media.sync === 'waiting'} />)}

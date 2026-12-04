@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { App, Button } from 'antd';
 import { CloudUploadOutlined } from '@ant-design/icons';
 
-export default function CloudUploadButton({ sheet }) {
+export default function CloudUploadButton({ sheet, referenceVideo, onAssociate }) {
   const { message } = App.useApp();
   const [Dialog, setDialog] = useState(null);
   const [open, setOpen] = useState(false);
+  const [session, setSession] = useState(0);
   const [loading, setLoading] = useState(false);
 
   async function showUpload() {
@@ -21,6 +22,7 @@ export default function CloudUploadButton({ sheet }) {
         setLoading(false);
       }
     }
+    setSession((current) => current + 1);
     setOpen(true);
   }
 
@@ -28,7 +30,7 @@ export default function CloudUploadButton({ sheet }) {
     <>
       <Button icon={<CloudUploadOutlined aria-hidden="true" />} disabled={!sheet.cues.length}
         loading={loading} onClick={showUpload}>上传到云端</Button>
-      {Dialog && <Dialog sheet={sheet} open={open} onClose={() => setOpen(false)} />}
+      {Dialog && <Dialog key={session} sheet={sheet} referenceVideo={referenceVideo} onAssociate={onAssociate} open={open} onClose={() => setOpen(false)} />}
     </>
   );
 }

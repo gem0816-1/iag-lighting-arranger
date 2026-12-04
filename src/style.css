@@ -93,6 +93,7 @@ h1, h2, p { margin: 0; }
 .media-caption { margin: 7px 14px 11px; color: var(--muted); font-size: 11px; display: flex; align-items: center; gap: 8px; }
 .media-caption > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stage-media-error { margin: 0 14px 10px; color: #ffa5a3; font-size: 12px; }
+.lyric-preview { min-block-size: 2.25rem; max-block-size: 5rem; overflow: auto; margin: 6px 13px 0; padding: 6px 10px; border-radius: 5px; background: var(--inset); text-align: center; white-space: pre-wrap; overflow-wrap: anywhere; }
 .inspector-fields { padding: 13px 15px 14px; display: flex; flex-direction: column; gap: 12px; }
 .fields-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .field { color: var(--muted); font-size: 12px; min-width: 0; }
@@ -110,10 +111,11 @@ h1, h2, p { margin: 0; }
 .timeline-title { display: flex; align-items: baseline; gap: 9px; }
 .timeline-edit-tools, .timeline-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 5px; }
 .timeline-count { color: var(--muted); font-size: 11px; white-space: nowrap; }
-.timeline-main { display: grid; grid-template-columns: 80px minmax(0, 1fr); }
+.timeline-main { --lyric-row-height: 36px; --lyric-track-height: calc(var(--visible-lyric-rows) * var(--lyric-row-height) + 1px); display: grid; grid-template-columns: 80px minmax(0, 1fr); }
 .track-labels { border-right: 1px solid var(--line); }
 .track-labels > div { display: flex; align-items: center; gap: 6px; height: 50px; padding-inline: 12px; border-bottom: 1px solid var(--line); font-size: 12px; color: #ced9df; }
 .track-labels > .ruler-label { height: 31px; color: var(--muted); font-size: 11px; }
+.track-labels > .lyric-label { height: var(--lyric-track-height); }
 .track-label .anticon { color: #96b1c4; }
 .timeline-scroll { min-width: 0; overflow-x: auto; overflow-y: hidden; background: var(--inset); }
 .timeline-content { position: relative; cursor: crosshair; user-select: none; touch-action: pan-x pan-y; }
@@ -123,15 +125,21 @@ h1, h2, p { margin: 0; }
 .tick::after { content: ''; position: absolute; left: 0; bottom: 0; height: 7px; border-left: 1px solid #4a6173; }
 .wave-lane, .cue-lane { position: relative; height: 50px; border-bottom: 1px solid var(--line); overflow: hidden; }
 .wave-lane { background: #14222d; }
+.lyric-lane { height: var(--lyric-track-height); border-bottom: 1px solid var(--line); overflow: hidden auto; scrollbar-width: none; background: #172330; }
+.lyric-clips { position: relative; height: calc(var(--lyric-rows) * var(--lyric-row-height)); }
+.lyric-block { position: absolute; top: calc(var(--lyric-row) * var(--lyric-row-height) + 4px); height: calc(var(--lyric-row-height) - 8px); min-width: 1px; border: 0; border-radius: 4px; box-shadow: inset 0 0 0 1px #8075b0; padding: 0; overflow: hidden; white-space: nowrap; text-align: start; color: #f1edff; background: #38304f; font-size: 11px; cursor: pointer; }
+.lyric-block > span { display: block; overflow: hidden; padding-inline: min(6px, 12%); text-overflow: ellipsis; }
+.lyric-block:hover { background: #494064; }
+.lyric-block:focus-visible { outline: 2px solid var(--mint); outline-offset: -2px; }
 .cue-lane { background: #101c27; contain: layout style paint; will-change: transform; }
 .cue-overview { position: absolute; inset: 0 auto auto 0; height: 50px; pointer-events: none; }
 .lane-hint { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 11px; pointer-events: none; }
 .waveform { display: block; position: absolute; height: 100%; top: 0; left: 0; overflow: visible; pointer-events: none; }
 .waveform path { fill: none; stroke: #70bba3; stroke-width: 1px; opacity: .83; }
-.cue-block { position: absolute; top: 6px; height: 37px; min-width: 4px; padding: 0 6px; border: 0; border-radius: 4px; display: block; text-align: left; color: #f4f8f6; background: #213340; box-shadow: inset 0 0 0 1px #70899680; white-space: nowrap; overflow: hidden; cursor: grab; touch-action: none; }
+.cue-block { position: absolute; top: 6px; height: 37px; min-width: 1px; padding: 0; border: 0; border-radius: 4px; display: block; text-align: left; color: #f4f8f6; background: #213340; box-shadow: inset 0 0 0 1px #70899680; white-space: nowrap; overflow: hidden; cursor: grab; touch-action: none; }
 .cue-block::before { content: ''; position: absolute; inset: 0 0 auto; height: 4px; background: var(--cue-fill); }
 .cue-block > span { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 11px; }
-.cue-caption { pointer-events: none; }
+.cue-caption { padding-inline: min(6px, 12%); pointer-events: none; }
 .cue-edge { position: absolute; top: 5px; bottom: 0; width: min(9px, 24%); cursor: ew-resize; }
 .cue-edge-start { left: 0; }
 .cue-edge-end { right: 0; }
@@ -149,6 +157,15 @@ h1, h2, p { margin: 0; }
 .timeline-footer { min-height: 34px; padding: 4px 13px; }
 .timeline-footer > span:last-child { font-family: var(--mono); white-space: nowrap; }
 .workspace-footer { padding: 10px 1px 0; }
+.timeline-editor-loading { position: fixed; inset: auto 1rem 1rem auto; z-index: 10; padding: 0.5em 0.8em; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); }
+.timeline-form-fields .ant-input-number { width: 100%; }
+.timeline-form-error { color: #ffa5a3; margin-block: 0 12px; }
+.pattern-palette { min-width: 0; border: 1px solid var(--line); border-radius: 6px; margin: 0 0 16px; padding: 6px 10px 10px; }
+.pattern-palette legend { width: auto; margin: 0; padding: 0 5px; }
+.pattern-colors { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin-block-start: 8px; }
+.pattern-color-row { display: flex; align-items: flex-end; }
+.pattern-color-row .ant-form-item { margin: 0; }
+.pattern-color { display: block; width: 46px; height: 32px; padding: 2px; border: 1px solid var(--line); border-radius: 4px; background: var(--inset); cursor: pointer; }
 kbd { font: 10px var(--mono); padding: 2px 4px; margin-right: 2px; background: #14212b; border: 1px solid var(--line); border-radius: 3px; }
 .shortcuts kbd:nth-child(2) { margin-left: 6px; }
 

@@ -28,6 +28,7 @@ jobs:
         env:
           VITE_FIREFOX_AMO_URL: ${{ vars.FIREFOX_AMO_URL }}
           VITE_IAG_CLOUD_URL: ${{ vars.IAG_CLOUD_URL }}
+          VITE_IAG_CLOUD_VIDEO_LINKS: ${{ vars.IAG_CLOUD_VIDEO_LINKS }}
       - run: python3 scripts/package-extensions.py
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4

@@ -1,6 +1,6 @@
-import { memo, useEffect, useLayoutEffect, useRef } from 'react';
-import { Button, Select } from 'antd';
-import { AudioOutlined, ColumnWidthOutlined, LinkOutlined, PlusOutlined, ScissorOutlined, SelectOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { Button, Dropdown, Select } from 'antd';
+import { AudioOutlined, ColumnWidthOutlined, DownOutlined, FileTextOutlined, LinkOutlined, PlusOutlined, ScissorOutlined, SelectOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { cueAt, formatTime, frameAt, MODES, PREVIEW_FPS, secondsAt } from './cue-sheet.js';
 import { prepareCueDrag } from './timeline-edit.js';
 import CueOverview from './CueOverview.jsx';
@@ -12,6 +12,18 @@ const TOOLS = [
   { id: 'trim', label: '波纹修剪', icon: <ColumnWidthOutlined aria-hidden="true" /> },
   { id: 'blade', label: '刀片', icon: <ScissorOutlined aria-hidden="true" /> },
 ];
+const EMPTY_LYRICS = [];
+
+function layoutLyrics(lyrics) {
+  const rowEnds = [];
+  const clips = lyrics.map((lyric) => {
+    const available = rowEnds.findIndex((end) => end <= lyric.startMs);
+    const row = available === -1 ? rowEnds.length : available;
+    rowEnds[row] = lyric.endMs;
+    return { lyric, row };
+  });
+  return { clips, rows: Math.max(1, rowEnds.length) };
+}
 
 const Ruler = memo(function Ruler({ duration, zoom }) {
   const target = duration / Math.min(160, zoom * 8);
@@ -106,7 +118,7 @@ const CueBlock = memo(function CueBlock({ cue, index, selected, duration, fps })
 
 export default function Timeline({
   sheet, playback, media, peaks, selectedId, zoom, onZoom, tool, onTool, snapping, onSnap,
-  shortcuts, onSelect, onEdit, onSplit, onAdd, onSeek,
+  shortcuts, onSelect, onEdit, onSplit, onAdd, onSeek, onColorPattern, onAddLyric, onEditLyric, onImportLyrics, onExportLyrics,
 }) {
   const viewport = useRef(null);
   const content = useRef(null);
@@ -116,6 +128,13 @@ export default function Timeline({
   const wheelAnchor = useRef(null);
   const browsing = useRef(false);
   const duration = secondsAt(sheet.duration_frames, sheet.fps);
+  const lyrics = sheet.lyrics ?? EMPTY_LYRICS;
+  const lyricLayout = useMemo(() => layoutLyrics(lyrics), [lyrics]);
+  const lyricMenu = [
+    { key: 'import', label: '导入 LRC / SRT' },
+    { key: 'lrc', label: '导出 LRC', disabled: !lyrics.length },
+    { key: 'srt', label: '导出 SRT', disabled: !lyrics.length },
+  ];
   const dense = sheet.cues.length > 200;
   const selectedIndex = dense ? sheet.cues.findIndex((cue) => cue.id === selectedId) : -1;
   const rate = sheet.fps.numerator / sheet.fps.denominator;
@@ -184,7 +203,7 @@ export default function Timeline({
   }
 
   function startPointer(event) {
-    if (event.button !== 0 || gesture.current) return;
+    if (event.button !== 0 || gesture.current || event.target.closest('[data-lyric]')) return;
     if (event.pointerType === 'mouse') {
       event.preventDefault();
       event.currentTarget.focus({ preventScroll: true });
@@ -293,12 +312,20 @@ export default function Timeline({
           </div>
           <Select aria-label="时间轴缩放" value={zoom} options={ZOOM_OPTIONS} onChange={onZoom} popupMatchSelectWidth={false} virtual={false} />
           <Button icon={<PlusOutlined aria-hidden="true" />} onClick={onAdd}>添加灯效</Button>
+          <Button onClick={onColorPattern}>多色灯效</Button>
+          <div className="timeline-edit-tools" role="group" aria-label="歌词编辑">
+            <Button icon={<PlusOutlined aria-hidden="true" />} onClick={onAddLyric}>添加歌词</Button>
+            <Dropdown trigger={['click']} menu={{ items: lyricMenu, onClick: ({ key }) => (key === 'import' ? onImportLyrics() : onExportLyrics(key)) }}>
+              <Button>歌词文件 <DownOutlined aria-hidden="true" /></Button>
+            </Dropdown>
+          </div>
         </div>
       </div>
-      <div className="timeline-main">
+      <div className="timeline-main" style={{ '--visible-lyric-rows': Math.min(3, lyricLayout.rows) }}>
         <div className="track-labels" aria-hidden="true">
           <div className="ruler-label">分∶秒</div>
           <div className="track-label"><AudioOutlined />媒体</div>
+          <div className="track-label lyric-label"><FileTextOutlined />歌词</div>
           <div className="track-label"><ThunderboltOutlined />灯效</div>
         </div>
         <div className="timeline-scroll" ref={viewport}>
@@ -322,6 +349,20 @@ export default function Timeline({
           >
             <div className="ruler"><Ruler duration={duration} zoom={zoom} /></div>
             <div className="wave-lane"><Waveform duration={duration} media={media} peaks={peaks} /></div>
+            <div className="lyric-lane" role="group" aria-label="歌词轨" onDoubleClick={(event) => {
+              if (!event.target.closest('[data-lyric]')) onAddLyric();
+            }}>
+              <div className="lyric-clips" style={{ '--lyric-rows': lyricLayout.rows }}>
+                {!lyrics.length && <span className="lane-hint">在播放头处添加歌词，或导入 LRC / SRT</span>}
+                {lyricLayout.clips.map(({ lyric, row }) => (
+                  <button type="button" data-lyric className="lyric-block" key={lyric.id}
+                    style={{ '--lyric-row': row, left: `${lyric.startMs / (10 * duration)}%`, width: `${(lyric.endMs - lyric.startMs) / (10 * duration)}%` }}
+                    aria-label={`${formatTime(lyric.startMs / 1000, true)} ${lyric.text}`} title={lyric.text} onClick={() => onEditLyric(lyric)}>
+                    <span>{lyric.text}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
             <div className="cue-lane">
               {sheet.cues.length === 0 && <span className="lane-hint">在时间轴上定位，再添加灯效</span>}
               {dense && <CueOverview cues={sheet.cues} duration={sheet.duration_frames} viewport={viewport} content={content} />}
