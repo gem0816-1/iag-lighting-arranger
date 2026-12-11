@@ -52,7 +52,6 @@ function LightPreview({ sheet, clock, playing }) {
   return (
     <div className="light-preview" ref={stage}>
       <div className="stage-grid" aria-hidden="true" />
-      <div className="stage-orbit" aria-hidden="true" />
       <div className="lightstick" aria-hidden="true"><div className="lightstick-cap" ref={emitter} /><div className="lightstick-handle" /></div>
       <div className="stage-status">
         <span className="status-light" aria-hidden="true" />
@@ -183,15 +182,17 @@ export default function Stage({
         <Button type="text" icon={<StepBackwardOutlined />} onClick={() => playback.seek(0)} aria-label="回到起点" title="回到起点" />
         <TimeReadout clock={playback.clock} duration={duration} />
       </div>
-      <StickMonitor sheet={sheet} clock={playback.clock} playing={playback.playing} />
-      <div className="media-caption">
-        <span title={media?.label}>
-          {media?.status === 'loading' && '正在读取 · '}
-          {media?.status === 'error' && '无法载入 · '}
-          {media?.label ?? '可预览灯效，也可用本地素材或网页视频对齐'}
-        </span>
-        {media?.status === 'error' && media.kind === 'youtube' && <a href={media.url} target="_blank" rel="noreferrer">打开原视频</a>}
-        {media && <Button size="small" type="text" icon={<CloseOutlined />} onClick={onRemoveMedia} aria-label="移除参考媒体" title="移除参考媒体" />}
+      <div className="stage-details">
+        <StickMonitor sheet={sheet} clock={playback.clock} playing={playback.playing} />
+        <div className="media-caption">
+          <span title={media?.label}>
+            {media?.status === 'loading' && '正在读取 · '}
+            {media?.status === 'error' && '无法载入 · '}
+            {media?.label ?? '本地素材仅在此浏览器中读取'}
+          </span>
+          {media?.status === 'error' && media.kind === 'youtube' && <a href={media.url} target="_blank" rel="noreferrer">打开原视频</a>}
+          {media && <Button size="small" type="text" icon={<CloseOutlined />} onClick={onRemoveMedia} aria-label="移除参考媒体" title="移除参考媒体" />}
+        </div>
       </div>
       {media?.error && <p className="stage-media-error" role="alert">{media.error}</p>}
     </section>

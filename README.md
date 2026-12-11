@@ -28,6 +28,8 @@
 
 空格播放或暂停，`J` 倒放灯效预览，`K` 暂停，`L` 正向播放。`J` 倒放时参考视频或音频保持暂停，停下时定位到播放头。左右方向键逐帧，上下方向键跳到相邻编辑点，`Enter` 选中播放头下的灯效。
 
+放大时间轴后，`PageUp` / `PageDown` 横移视图，保留当前播放位置。全屏时可直接按键，普通窗口中先将焦点移到时间轴。`Shift+←/→` 移动播放头十帧。方向键和 `Home` / `End` 定位后，视图会跟到播放头。选中灯效后，`Ctrl/Cmd+Shift+←/→` 微移一帧，碰到相邻灯效或工程边界时停下，可撤销。
+
 [DaVinci Resolve 编辑指南](https://documents.blackmagicdesign.com/UserManuals/DaVinciResolveEditorsGuide.pdf) · [Premiere Pro 快捷键](https://helpx.adobe.com/premiere/desktop/get-started/keyboard-shortcuts/default-keyboard-shortcuts.html) · [Final Cut Pro 快捷键](https://support.apple.com/guide/final-cut-pro/ver90ba5929/mac)
 
 ## 实体灯棒监看

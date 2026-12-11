@@ -125,18 +125,21 @@ function CueFields({ cue, sheet, run, onUpdate }) {
 
 export default function Inspector({ cue, sheet, run, onUpdate, onRemove, onResize, onExample }) {
   return (
-    <section className="panel inspector" aria-label="灯效属性">
+    <aside className="panel inspector" aria-labelledby="inspector-title">
       <div className="panel-heading">
-        <h2>{cue ? '灯效属性' : '工程设置'}</h2>
+        <h2 id="inspector-title">{cue ? '灯效属性' : '工程设置'}</h2>
         {cue && <Button type="text" danger icon={<DeleteOutlined />} onClick={onRemove} aria-label="删除灯效" title="删除灯效" />}
       </div>
-      {cue ? <CueFields key={cue.id} cue={cue} sheet={sheet} run={run} onUpdate={onUpdate} /> : (
+      {cue ? <>
+        <CueFields key={cue.id} cue={cue} sheet={sheet} run={run} onUpdate={onUpdate} />
+        <p className="cue-nudge-hint"><kbd>Ctrl / ⌘ + Shift + ← / →</kbd> 微移一帧</p>
+      </> : (
         <div className="inspector-fields project-inspector">
           <CommitField label="总时长（秒）" type="number" step="0.001" min="0" value={displaySeconds(sheet.duration_frames, sheet.fps)} onCommit={(raw) => run(() => onResize(numericValue(raw)))} />
-          <p>{sheet.cues.length ? '选中时间轴上的灯效块，就能修改时间、颜色和效果。' : '先选一段音频或视频，再到时间轴上添加灯效。也可以直接试用示例。'}</p>
+          <p>{sheet.cues.length ? '选中时间轴上的灯效块，即可编辑时间、颜色和亮度。' : '在时间轴上定位后添加灯效，也可以直接试用示例。'}</p>
           {!sheet.cues.length && <Button onClick={onExample}>试用示例</Button>}
         </div>
       )}
-    </section>
+    </aside>
   );
 }

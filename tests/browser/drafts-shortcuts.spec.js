@@ -47,6 +47,100 @@ test('uses the desktop viewport and applies Resolve wheel gestures at the timeli
   await page.screenshot({ path: info.outputPath('desktop-workspace.png') });
 });
 
+test('pans a zoomed timeline and keeps paused keyboard seeks visible in fullscreen', async ({ page }) => {
+  await start(page);
+  await page.getByRole('button', { name: '全屏', exact: true }).click();
+  const fullscreen = () => page.evaluate(() => document.fullscreenElement === document.documentElement);
+  await expect.poll(fullscreen).toBe(true);
+
+  const viewport = page.locator('.timeline-scroll');
+  const scrollLeft = () => viewport.evaluate((element) => element.scrollLeft);
+  const time = page.getByLabel('播放位置').locator('strong');
+  for (let step = 0; step < 5; step += 1) await page.keyboard.press('=');
+  await expect.poll(() => viewport.evaluate((element) => element.scrollWidth / element.clientWidth)).toBeCloseTo(4, 2);
+  await page.keyboard.down('PageDown');
+  await page.keyboard.down('PageDown');
+  await page.keyboard.up('PageDown');
+  await expect.poll(() => viewport.evaluate((element) => element.scrollLeft / element.clientWidth)).toBeCloseTo(1.6, 1);
+  await expect(time).toHaveText('00:00.000');
+
+  await page.keyboard.press('ArrowRight');
+  await expect(time).toHaveText('00:00.017');
+  await expect.poll(scrollLeft).toBe(0);
+  await page.keyboard.press('End');
+  await expect(time).toHaveText('00:30.000');
+  await expect.poll(() => viewport.evaluate((element) => element.scrollWidth - element.clientWidth - element.scrollLeft)).toBeLessThanOrEqual(1);
+  const atEnd = await scrollLeft();
+  await page.keyboard.press('PageUp');
+  await expect.poll(scrollLeft).toBeLessThan(atEnd);
+  await expect(time).toHaveText('00:30.000');
+  await page.keyboard.press('Shift+ArrowLeft');
+  await expect(time).toHaveText('00:29.833');
+  await expect.poll(scrollLeft).toBeGreaterThan(atEnd - 60);
+
+  const lyricsMenu = page.getByRole('button', { name: '歌词文件' });
+  await lyricsMenu.click();
+  await expect.poll(() => page.evaluate(() => Boolean(document.activeElement.closest('[role="menu"]')))).toBe(true);
+  await page.keyboard.press('Home');
+  await expect(time).toHaveText('00:29.833');
+  await page.keyboard.press('Escape');
+  await expect(lyricsMenu).toHaveAttribute('aria-expanded', 'false');
+  await expect(lyricsMenu).toBeFocused();
+
+  const helpButton = page.getByRole('button', { name: '快捷键', exact: true });
+  const help = page.getByRole('dialog', { name: 'DaVinci Resolve 快捷键' });
+  await helpButton.click();
+  await expect(help.getByText('时间轴视图向左横移')).toBeVisible();
+  await page.keyboard.press('Home');
+  await expect(time).toHaveText('00:29.833');
+  await help.getByRole('button', { name: '关闭' }).click();
+  await expect(helpButton).toBeFocused();
+  await helpButton.click();
+  await expect(help).toBeVisible();
+  await help.getByRole('button', { name: '关闭' }).click();
+  await page.getByRole('button', { name: '退出全屏', exact: true }).click();
+  await expect.poll(fullscreen).toBe(false);
+});
+
+test('nudges an active cue by one frame and stops at touching cues', async ({ page }) => {
+  await page.goto('./');
+  await page.getByRole('button', { name: '加载示例工程' }).click();
+  await page.getByRole('button', { name: '全屏', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement === document.documentElement)).toBe(true);
+  await page.locator('.timeline-content').focus();
+  await page.keyboard.press('Enter');
+
+  const startTime = page.getByLabel('开始（秒）');
+  const endTime = page.getByLabel('结束（秒）');
+  const time = page.getByLabel('播放位置').locator('strong');
+  await page.keyboard.press('Control+Shift+ArrowLeft');
+  await expect(startTime).toHaveValue('0');
+  await page.keyboard.press('Control+Shift+ArrowRight');
+  await expect(startTime).toHaveValue('0.017');
+  await expect(endTime).toHaveValue('3.217');
+  await expect(time).toHaveText('00:00.017');
+  await page.keyboard.press('Control+z');
+  await expect(startTime).toHaveValue('0');
+
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(startTime).toHaveValue('4');
+  await expect(endTime).toHaveValue('7.367');
+  await page.keyboard.press('Control+Shift+ArrowRight');
+  await expect(startTime).toHaveValue('4');
+  await expect(page.locator('.cue-block')).toHaveCount(4);
+
+  await page.getByLabel('工程名称').focus();
+  await page.keyboard.press('Control+Shift+ArrowLeft');
+  await expect(startTime).toHaveValue('4');
+  await page.locator('.timeline-content').focus();
+  await page.keyboard.press('Control+Shift+ArrowLeft');
+  await expect(startTime).toHaveValue('3.983');
+  await expect(endTime).toHaveValue('7.35');
+  await expect(page.locator('.cue-block')).toHaveCount(4);
+});
+
 test('names drafts on exit and resumes each project independently after reload', async ({ page }, info) => {
   await start(page);
   await page.getByRole('button', { name: '添加灯效' }).click();

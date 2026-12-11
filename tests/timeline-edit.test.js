@@ -73,6 +73,8 @@ test('maps the distinct tools and cut shortcuts without stealing other modifier 
   assert.equal(actionShortcut(key('b', { metaKey: true }), 'finalcut'), 'cut');
   assert.equal(actionShortcut(key('Backspace'), 'finalcut'), 'ripple');
   assert.equal(actionShortcut(key('Backspace', { shiftKey: true }), 'finalcut'), 'lift');
+  assert.equal(actionShortcut(key('PageDown'), 'premiere'), 'panRight');
+  assert.equal(actionShortcut(key('ArrowLeft', { metaKey: true, shiftKey: true }), 'finalcut'), 'nudgeLeft');
   assert.equal(actionShortcut(key('c', { ctrlKey: true, altKey: true }), 'premiere'), undefined);
   assert.equal(presetShortcut(key('@', { code: 'Digit2', altKey: true, shiftKey: true })), 'premiere');
 });

@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { memo, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Button, Dropdown, Select } from 'antd';
 import { AudioOutlined, ColumnWidthOutlined, DownOutlined, FileTextOutlined, LinkOutlined, PlusOutlined, ScissorOutlined, SelectOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { cueAt, formatTime, frameAt, MODES, PREVIEW_FPS, secondsAt } from './cue-sheet.js';
@@ -25,12 +25,20 @@ function layoutLyrics(lyrics) {
   return { clips, rows: Math.max(1, rowEnds.length) };
 }
 
-const Ruler = memo(function Ruler({ duration, zoom }) {
-  const target = duration / Math.min(160, zoom * 8);
+const Ruler = memo(function Ruler({ duration, zoom, viewport }) {
+  const [visibleTicks, setVisibleTicks] = useState(8);
+  useEffect(() => {
+    const element = viewport.current;
+    const resize = new ResizeObserver(() => setVisibleTicks(Math.max(2, Math.min(8, Math.floor(element.clientWidth / 64)))));
+    resize.observe(element);
+    return () => resize.disconnect();
+  }, [viewport]);
+
+  const target = duration / Math.min(160, zoom * visibleTicks);
   const power = 10 ** Math.floor(Math.log10(target));
   const unit = Math.max(0.001, [1, 2, 5, 10].map((step) => step * power).find((step) => step >= target) ?? 10 * power);
   const ticks = Array.from({ length: Math.floor(duration / unit) + 1 }, (_, index) => index * unit);
-  return ticks.filter((time) => time === 0 || time < duration - unit * 0.4).map((time) => (
+  return ticks.filter((time) => time === 0 || time < duration - unit * 0.7).map((time) => (
     <span className="tick" key={time} style={{ left: `${100 * time / duration}%` }}>
       {formatTime(time, unit < 1)}
     </span>
@@ -117,7 +125,7 @@ const CueBlock = memo(function CueBlock({ cue, index, selected, duration, fps })
 });
 
 export default function Timeline({
-  sheet, playback, media, peaks, selectedId, zoom, onZoom, tool, onTool, snapping, onSnap,
+  ref, sheet, playback, media, peaks, selectedId, zoom, onZoom, tool, onTool, snapping, onSnap,
   shortcuts, onSelect, onEdit, onSplit, onAdd, onSeek, onColorPattern, onAddLyric, onEditLyric, onImportLyrics, onExportLyrics,
 }) {
   const viewport = useRef(null);
@@ -127,6 +135,8 @@ export default function Timeline({
   const animation = useRef(null);
   const wheelAnchor = useRef(null);
   const browsing = useRef(false);
+  const lyricMenuButton = useRef(null);
+  const [lyricMenuOpen, setLyricMenuOpen] = useState(false);
   const duration = secondsAt(sheet.duration_frames, sheet.fps);
   const lyrics = sheet.lyrics ?? EMPTY_LYRICS;
   const lyricLayout = useMemo(() => layoutLyrics(lyrics), [lyrics]);
@@ -139,6 +149,27 @@ export default function Timeline({
   const selectedIndex = dense ? sheet.cues.findIndex((cue) => cue.id === selectedId) : -1;
   const rate = sheet.fps.numerator / sheet.fps.denominator;
   const rateLabel = Number.isInteger(rate) ? rate : `${sheet.fps.numerator}/${sheet.fps.denominator}`;
+
+  useImperativeHandle(ref, () => ({
+    pan(direction) {
+      const element = viewport.current;
+      if (element.scrollWidth <= element.clientWidth) return false;
+      if (!gesture.current) {
+        browsing.current = true;
+        element.scrollLeft += direction * element.clientWidth * 0.8;
+      }
+      return true;
+    },
+    revealFrame(frame) {
+      const element = viewport.current;
+      const width = content.current.clientWidth;
+      const visible = element.clientWidth;
+      const position = Math.min(width - 1, width * frame / sheet.duration_frames);
+      const inset = Math.min(16, visible * 0.1);
+      if (position < element.scrollLeft + inset) element.scrollLeft = position - inset;
+      else if (position >= element.scrollLeft + visible - inset) element.scrollLeft = position - visible + inset;
+    },
+  }), [sheet.duration_frames]);
 
   useLayoutEffect(() => {
     const element = viewport.current;
@@ -305,20 +336,41 @@ export default function Timeline({
           <h2>时间轴</h2>
           <span className="timeline-count">{sheet.cues.length} 个灯效</span>
         </div>
-        <div className="timeline-tools">
-          <div className="timeline-edit-tools" role="group" aria-label="编辑工具">
-            {TOOLS.map(({ id, label, icon }) => <Button key={id} icon={icon} type={tool === id ? 'primary' : 'default'} aria-pressed={tool === id} onClick={() => onTool(id)} title={`${label} · ${shortcuts[id]}`}>{label}</Button>)}
-            <Button icon={<LinkOutlined aria-hidden="true" />} type={snapping ? 'primary' : 'default'} aria-pressed={snapping} onClick={onSnap} title={`吸附 · ${shortcuts.snap}`}>吸附</Button>
-          </div>
+        <div className="timeline-view-settings">
+          <span className="timeline-rate">工程 {rateLabel} fps · 预览 {PREVIEW_FPS} fps</span>
           <Select aria-label="时间轴缩放" value={zoom} options={ZOOM_OPTIONS} onChange={onZoom} popupMatchSelectWidth={false} virtual={false} />
-          <Button icon={<PlusOutlined aria-hidden="true" />} onClick={onAdd}>添加灯效</Button>
+        </div>
+      </div>
+      <div className="timeline-tools">
+        <div className="timeline-edit-tools" role="group" aria-label="编辑工具">
+          {TOOLS.map(({ id, label, icon }) => <Button key={id} icon={icon} type="text" aria-pressed={tool === id} onClick={() => onTool(id)} title={`${label} · ${shortcuts[id]}`}>{label}</Button>)}
+          <Button icon={<LinkOutlined aria-hidden="true" />} type="text" aria-pressed={snapping} onClick={onSnap} title={`吸附 · ${shortcuts.snap}`}>吸附</Button>
+        </div>
+        <div className="timeline-edit-tools" role="group" aria-label="灯效编辑">
+          <Button type="primary" icon={<PlusOutlined aria-hidden="true" />} onClick={onAdd}>添加灯效</Button>
           <Button onClick={onColorPattern}>多色灯效</Button>
-          <div className="timeline-edit-tools" role="group" aria-label="歌词编辑">
-            <Button icon={<PlusOutlined aria-hidden="true" />} onClick={onAddLyric}>添加歌词</Button>
-            <Dropdown trigger={['click']} menu={{ items: lyricMenu, onClick: ({ key }) => (key === 'import' ? onImportLyrics() : onExportLyrics(key)) }}>
-              <Button>歌词文件 <DownOutlined aria-hidden="true" /></Button>
-            </Dropdown>
-          </div>
+        </div>
+        <div className="timeline-edit-tools" role="group" aria-label="歌词编辑">
+          <Button icon={<PlusOutlined aria-hidden="true" />} onClick={onAddLyric}>添加歌词</Button>
+          <Dropdown autoFocus trigger={['click']} open={lyricMenuOpen} onOpenChange={setLyricMenuOpen} menu={{
+            items: lyricMenu,
+            onClick: ({ key }) => (key === 'import' ? onImportLyrics() : onExportLyrics(key)),
+            onKeyDown: (event) => {
+              if (event.key !== 'Escape') return;
+              event.preventDefault();
+              event.stopPropagation();
+              const menu = event.currentTarget;
+              setLyricMenuOpen(false);
+              // Menu navigation can still apply a queued focus update on this frame.
+              requestAnimationFrame(() => {
+                if (menu.contains(document.activeElement) || document.activeElement === document.body) {
+                  lyricMenuButton.current?.focus({ preventScroll: true });
+                }
+              });
+            },
+          }}>
+            <Button ref={lyricMenuButton} aria-haspopup="menu" aria-expanded={lyricMenuOpen}>歌词文件 <DownOutlined aria-hidden="true" /></Button>
+          </Dropdown>
         </div>
       </div>
       <div className="timeline-main" style={{ '--visible-lyric-rows': Math.min(3, lyricLayout.rows) }}>
@@ -335,7 +387,8 @@ export default function Timeline({
             style={{ width: `${zoom * 100}%` }}
             role="group"
             tabIndex={0}
-            aria-label="时间轴定位，方向键移动播放头，按住 Shift 移动十帧"
+            aria-label="时间轴定位"
+            aria-describedby="timeline-shortcuts"
             onKeyDown={(event) => { if (event.key === 'Escape') endGesture(false); }}
             onPointerDown={startPointer}
             onPointerMove={movePointer}
@@ -347,7 +400,7 @@ export default function Timeline({
               if (!event.detail && button) onSelect(sheet.cues[Number(button.dataset.cueIndex)]);
             }}
           >
-            <div className="ruler"><Ruler duration={duration} zoom={zoom} /></div>
+            <div className="ruler"><Ruler duration={duration} zoom={zoom} viewport={viewport} /></div>
             <div className="wave-lane"><Waveform duration={duration} media={media} peaks={peaks} /></div>
             <div className="lyric-lane" role="group" aria-label="歌词轨" onDoubleClick={(event) => {
               if (!event.target.closest('[data-lyric]')) onAddLyric();
@@ -383,7 +436,12 @@ export default function Timeline({
           </div>
         </div>
       </div>
-      <div className="timeline-footer"><span><kbd>Ctrl / ⌘</kbd> + 滚轮横移 · <kbd>Alt / Option</kbd> + 滚轮缩放</span><span>工程 {rateLabel} fps · 预览 {PREVIEW_FPS} fps</span></div>
+      <div className="timeline-footer" id="timeline-shortcuts">
+        <span><kbd>← / →</kbd> 逐帧</span>
+        <span><kbd>Shift + ← / →</kbd> 十帧</span>
+        <span><kbd>↑ / ↓</kbd> 剪辑点</span>
+        <span><kbd>PageUp / PageDown</kbd> 放大后横移</span>
+      </div>
     </section>
   );
 }

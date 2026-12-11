@@ -13,6 +13,8 @@ const COMMON = {
   ArrowLeft: 'previousFrame', 'Shift+ArrowLeft': 'previousFrames',
   ArrowRight: 'nextFrame', 'Shift+ArrowRight': 'nextFrames',
   ArrowUp: 'previousEdit', ArrowDown: 'nextEdit', Home: 'start', End: 'end', Enter: 'selectAtPlayhead',
+  PageUp: 'panLeft', PageDown: 'panRight',
+  'Mod+Shift+ArrowLeft': 'nudgeLeft', 'Mod+Shift+ArrowRight': 'nudgeRight',
   '=': 'zoomIn', '+': 'zoomIn', 'Shift++': 'zoomIn', '-': 'zoomOut',
   'Mod+Z': 'undo', 'Mod+Shift+Z': 'redo', 'Mod+Y': 'redo', 'Mod+S': 'save', Escape: 'clear',
 };
@@ -24,6 +26,8 @@ const ACTION_LABELS = {
   toggle: '播放或暂停', rewind: '倒放灯效', pause: '暂停', play: '播放',
   previousFrame: '后退一帧', previousFrames: '后退十帧', nextFrame: '前进一帧', nextFrames: '前进十帧',
   previousEdit: '上一个剪辑点', nextEdit: '下一个剪辑点', start: '工程起点', end: '工程终点',
+  panLeft: '时间轴视图向左横移', panRight: '时间轴视图向右横移',
+  nudgeLeft: '选中灯效向左移一帧', nudgeRight: '选中灯效向右移一帧',
   selectAtPlayhead: '选中播放头处灯效', zoomIn: '放大时间轴', zoomOut: '缩小时间轴',
   zoomFit: '整段显示 / 恢复缩放', fullscreen: '全屏 / 退出全屏', save: '保存草稿', undo: '撤销', redo: '重做',
 };

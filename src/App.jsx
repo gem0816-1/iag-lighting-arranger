@@ -21,6 +21,7 @@ import { parseReferenceLink } from './reference-links.js';
 const PRESET_KEY = 'iag-web-arranger:shortcut-preset';
 const UNDO_LIMIT = 30;
 const PRESET_OPTIONS = Object.entries(SHORTCUT_PRESETS).map(([value, preset]) => ({ value, label: preset.label }));
+const REPEATING_SHORTCUTS = new Set(['previousFrame', 'previousFrames', 'nextFrame', 'nextFrames', 'panLeft', 'panRight']);
 const LyricEditor = lazy(() => import('./LyricEditor.jsx'));
 const ColorPatternEditor = lazy(() => import('./ColorPatternEditor.jsx'));
 
@@ -82,6 +83,7 @@ function Editor({ draft, onSwitch, clipboard }) {
   const inputMedia = useRef(null);
   const inputProject = useRef(null);
   const inputLyrics = useRef(null);
+  const timelineView = useRef(null);
   const mediaRef = useRef(null);
   const mediaSequence = useRef(media?.id ?? 0);
   const projectRequest = useRef(0);
@@ -497,10 +499,31 @@ function Editor({ draft, onSwitch, clipboard }) {
     setZoom((value) => ZOOM_LEVELS[Math.max(0, Math.min(ZOOM_LEVELS.length - 1, ZOOM_LEVELS.indexOf(value) + delta))]);
   }
 
+  function seekFrame(value) {
+    const frame = Math.max(0, Math.min(value, sheet.duration_frames));
+    playback.pause();
+    playback.seek(secondsAt(frame, sheet.fps));
+    timelineView.current?.revealFrame(frame);
+  }
+
+  function nudgeSelectedCue(delta) {
+    if (!selected) return;
+    const { start_frame: start, end_frame: end } = selected;
+    const index = sheet.cues.indexOf(selected);
+    const previousEnd = sheet.cues[index - 1]?.end_frame ?? 0;
+    const nextStart = sheet.cues[index + 1]?.start_frame ?? sheet.duration_frames;
+    if (start + delta < previousEnd || end + delta > nextStart) return;
+    run(() => {
+      commit(updateCue(sheet, selected.id, { start_frame: start + delta, end_frame: end + delta }));
+      seekFrame(start + delta);
+    });
+  }
+
   function onKeyboard(event) {
     const target = event.target;
     if (event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
-        target.closest?.('dialog, [role="dialog"]') || draftDialog || shortcutHelp || lyricEditor || colorPattern) return;
+        target.closest?.('dialog, [role="dialog"], [role="menu"], [role="listbox"], [aria-haspopup="menu"][aria-expanded="true"]') ||
+        draftDialog || shortcutHelp || lyricEditor || colorPattern) return;
     const action = actionShortcut(event, preset);
     if (target.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="slider"], [role="combobox"]')) {
       if (action === 'save' && !event.repeat) {
@@ -516,13 +539,18 @@ function Editor({ draft, onSwitch, clipboard }) {
       choosePreset(nextPreset);
       return;
     }
-    if (!action || (event.repeat && !['previousFrame', 'previousFrames', 'nextFrame', 'nextFrames'].includes(action))) return;
-    if (target.closest?.('[data-lyric]') && ['lift', 'ripple', 'copy', 'cutClipboard', 'cut'].includes(action)) return;
+    if (!action || (event.repeat && !REPEATING_SHORTCUTS.has(action))) return;
+    if (action === 'panLeft' || action === 'panRight') {
+      if ((document.fullscreenElement === document.documentElement || target.closest?.('.timeline-panel')) &&
+          timelineView.current?.pan(action === 'panLeft' ? -1 : 1)) event.preventDefault();
+      return;
+    }
+    if (action === 'clear' && document.fullscreenElement) return;
+    if (target.closest?.('[data-lyric]') && ['lift', 'ripple', 'copy', 'cutClipboard', 'cut', 'nudgeLeft', 'nudgeRight'].includes(action)) return;
     if (((action === 'copy' || action === 'cutClipboard') && !selected) || (action === 'paste' && !clipboard.current)) return;
     if ((action === 'toggle' || action === 'selectAtPlayhead') && target.closest?.('button, a')) return;
     event.preventDefault();
     const frame = frameAt(playback.clock.read(), sheet.fps);
-    const seekFrame = (value) => { playback.pause(); playback.seek(secondsAt(value, sheet.fps)); };
 
     switch (action) {
       case 'select': case 'trim': case 'blade': setTool(action); break;
@@ -546,6 +574,8 @@ function Editor({ draft, onSwitch, clipboard }) {
       case 'selectAtPlayhead': setSelectedId(cueAt(sheet.cues, frame)?.id ?? null); break;
       case 'start': seekFrame(0); break;
       case 'end': seekFrame(sheet.duration_frames); break;
+      case 'nudgeLeft': nudgeSelectedCue(-1); break;
+      case 'nudgeRight': nudgeSelectedCue(1); break;
       case 'zoomIn': changeZoom(1); break;
       case 'zoomOut': changeZoom(-1); break;
       case 'zoomFit':
@@ -569,10 +599,12 @@ function Editor({ draft, onSwitch, clipboard }) {
       <header className="app-bar">
         <div className="app-bar-inner">
           <Brand />
-          <div className="header-actions">
+          <div className="header-actions project-actions" role="group" aria-label="工程文件">
             <Button type="text" icon={<ArrowLeftOutlined aria-hidden="true" />} onClick={() => leaveEditor(null)}>返回草稿</Button>
             <Button type="text" icon={<FileAddOutlined aria-hidden="true" />} onClick={() => leaveEditor(makeSheet())}>新建</Button>
-            <Button icon={<FolderOpenOutlined aria-hidden="true" />} onClick={() => inputProject.current.click()}>打开工程</Button>
+            <Button type="text" icon={<FolderOpenOutlined aria-hidden="true" />} onClick={() => inputProject.current.click()}>打开工程</Button>
+          </div>
+          <div className="header-actions output-actions">
             <FullscreenButton />
             <CloudUploadButton sheet={sheet} referenceVideo={media?.kind !== 'audio' ? referenceUrl : null}
               onAssociate={(videoUrl) => { if (videoUrl !== sheet.videoUrl) commit({ ...sheet, videoUrl }); }} />
@@ -584,43 +616,76 @@ function Editor({ draft, onSwitch, clipboard }) {
 
       <main className="workspace">
         <div className="project-header">
-          <div className="project-title"><CommitField aria-label="工程名称" variant="borderless" placeholder={UNTITLED} maxLength={1024} value={sheet.timeline_name}
-            onCommit={(name) => {
-              const title = name.trim() || UNTITLED;
-              if (title !== sheet.timeline_name) commit({ ...sheet, timeline_name: title });
-            }} /></div>
-          <div className="history-actions">
-            <span className="save-state" role="status"><span />{{
+          <div className="project-title">
+            <CommitField label="工程名称" variant="borderless" placeholder={UNTITLED} maxLength={1024} value={sheet.timeline_name}
+              onCommit={(name) => {
+                const title = name.trim() || UNTITLED;
+                if (title !== sheet.timeline_name) commit({ ...sheet, timeline_name: title });
+              }} />
+          </div>
+          <div className="project-controls">
+            <span className="save-state" data-state={saveState} role="status">{{
               idle: '新工程', saving: '正在保存草稿…', error: '草稿保存失败',
               saved: namedDraft(sheet.timeline_name) ? '草稿已存本机' : '草稿待命名',
             }[saveState]}</span>
-            <Button type="text" icon={<SaveOutlined aria-hidden="true" />} onClick={saveCurrentDraft} disabled={savingName}>保存草稿</Button>
-            <Select aria-label="快捷键套组" className="shortcut-preset" value={preset} options={PRESET_OPTIONS} onChange={choosePreset} popupMatchSelectWidth={false} virtual={false} />
-            <Button type="text" onClick={() => setShortcutHelp(true)}>快捷键</Button>
-            <Button type="text" icon={<UndoOutlined />} onClick={undo} disabled={!history.past.length} aria-label="撤销" title="撤销" />
-            <Button type="text" icon={<RedoOutlined />} onClick={redo} disabled={!history.future.length} aria-label="重做" title="重做" />
+            <div className="history-actions" role="group" aria-label="草稿与编辑历史">
+              <Button type="text" icon={<UndoOutlined aria-hidden="true" />} onClick={undo} disabled={!history.past.length} aria-label="撤销" title="撤销" />
+              <Button type="text" icon={<RedoOutlined aria-hidden="true" />} onClick={redo} disabled={!history.future.length} aria-label="重做" title="重做" />
+              <Button type="text" icon={<SaveOutlined aria-hidden="true" />} onClick={saveCurrentDraft} disabled={savingName}>保存草稿</Button>
+            </div>
+            <div className="shortcut-actions" role="group" aria-label="快捷键设置">
+              <Select aria-label="快捷键套组" className="shortcut-preset" value={preset} options={PRESET_OPTIONS} onChange={choosePreset} popupMatchSelectWidth={false} virtual={false} />
+              <Button type="text" onClick={() => setShortcutHelp(true)}>快捷键</Button>
+            </div>
           </div>
         </div>
         {!media && previousFile && <p className="draft-reference">请重新选择本地参考素材「{previousFile}」。</p>}
         <div className="workbench">
-          <Stage
-            sheet={sheet}
-            playback={playback}
-            duration={duration}
-            media={media}
-            mediaRef={mediaRef}
-            onMedia={() => inputMedia.current.click()}
-            onLink={loadMedia}
-            onRemoveMedia={removeMedia}
-            onMetadata={handleMetadata}
-            onMediaError={handleMediaError}
-            onEmbeddedReady={handleEmbeddedReady}
-            onDuration={handleDuration}
-            onBilibiliSync={handleBilibiliSync}
-            onEmbeddedError={handleReferenceError}
-            onEmbeddedBlocked={() => message.info('可用 YouTube 视频内的播放键开始播放。')}
-            onLocate={locateBilibiliTime}
-          />
+          <div className="editing-surface">
+            <Stage
+              sheet={sheet}
+              playback={playback}
+              duration={duration}
+              media={media}
+              mediaRef={mediaRef}
+              onMedia={() => inputMedia.current.click()}
+              onLink={loadMedia}
+              onRemoveMedia={removeMedia}
+              onMetadata={handleMetadata}
+              onMediaError={handleMediaError}
+              onEmbeddedReady={handleEmbeddedReady}
+              onDuration={handleDuration}
+              onBilibiliSync={handleBilibiliSync}
+              onEmbeddedError={handleReferenceError}
+              onEmbeddedBlocked={() => message.info('可用 YouTube 视频内的播放键开始播放。')}
+              onLocate={locateBilibiliTime}
+            />
+            <Timeline
+              ref={timelineView}
+              sheet={sheet}
+              playback={playback}
+              media={media}
+              peaks={media?.peaks}
+              selectedId={selectedId}
+              zoom={zoom}
+              onZoom={setZoom}
+              tool={tool}
+              onTool={setTool}
+              snapping={snapping}
+              onSnap={() => setSnapping((value) => !value)}
+              shortcuts={SHORTCUT_PRESETS[preset]}
+              onSelect={selectCue}
+              onEdit={applyCueEdit}
+              onSplit={cutCue}
+              onAdd={addCue}
+              onSeek={playback.seek}
+              onColorPattern={openColorPattern}
+              onAddLyric={() => openLyric()}
+              onEditLyric={openLyric}
+              onImportLyrics={() => inputLyrics.current.click()}
+              onExportLyrics={(format) => downloadText(exportLyrics(sheet.lyrics, format), fileName(sheet.timeline_name, format))}
+            />
+          </div>
           <Inspector
             cue={selected}
             sheet={sheet}
@@ -631,34 +696,6 @@ function Editor({ draft, onSwitch, clipboard }) {
             onExample={() => leaveEditor(exampleSheet(), true)}
           />
         </div>
-        <Timeline
-          sheet={sheet}
-          playback={playback}
-          media={media}
-          peaks={media?.peaks}
-          selectedId={selectedId}
-          zoom={zoom}
-          onZoom={setZoom}
-          tool={tool}
-          onTool={setTool}
-          snapping={snapping}
-          onSnap={() => setSnapping((value) => !value)}
-          shortcuts={SHORTCUT_PRESETS[preset]}
-          onSelect={selectCue}
-          onEdit={applyCueEdit}
-          onSplit={cutCue}
-          onAdd={addCue}
-          onSeek={playback.seek}
-          onColorPattern={openColorPattern}
-          onAddLyric={() => openLyric()}
-          onEditLyric={openLyric}
-          onImportLyrics={() => inputLyrics.current.click()}
-          onExportLyrics={(format) => downloadText(exportLyrics(sheet.lyrics, format), fileName(sheet.timeline_name, format))}
-        />
-        <footer className="workspace-footer">
-          <span>本地文件仅在浏览器读取</span>
-          <span className="shortcuts"><kbd>J</kbd> 倒放灯效 <kbd>K</kbd> 暂停 <kbd>L</kbd> 播放 <kbd>Alt+Shift+1/2/3</kbd> 切换套组</span>
-        </footer>
       </main>
       <input hidden ref={inputMedia} type="file" aria-label="选择本地媒体文件" accept="audio/*,video/*,.wav,.mp3,.m4a,.ogg,.flac,.mp4,.webm,.mov,.m4v,.mkv" onChange={openMedia} />
       <input hidden ref={inputProject} type="file" aria-label="选择灯光工程文件" accept=".json,application/json" onChange={openProject} />

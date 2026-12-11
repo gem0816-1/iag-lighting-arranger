@@ -5,6 +5,7 @@ import { exampleSheet, formatTime, makeSheet, parseSheet } from './cue-sheet.js'
 import { listDrafts, loadDraft, namedDraft, newDraft, saveDraft, UNTITLED } from './draft-store.js';
 
 const dateLabel = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' });
+const AUTOSAVE_DELAY = 180;
 
 export async function readProjectFile(file) {
   if (file.size > 20 * 1024 * 1024) throw new Error('工程文件超过 20 MB。');
@@ -203,15 +204,16 @@ export function useDraftSave(draft, onConflict) {
     pending.current = { snapshot, stamp: ++changed.current };
     setSaveState('saving');
     clearTimeout(timer.current);
-    timer.current = setTimeout(flush, 180);
+    timer.current = setTimeout(flush, AUTOSAVE_DELAY);
   }, [flush]);
 
   useEffect(() => {
     mounted.current = true;
+    if (pending.current) timer.current = setTimeout(flush, AUTOSAVE_DELAY);
     return () => {
       mounted.current = false;
       clearTimeout(timer.current);
     };
-  }, []);
+  }, [flush]);
   return { saveState, queue, flush };
 }
