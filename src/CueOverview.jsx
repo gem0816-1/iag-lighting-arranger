@@ -35,7 +35,7 @@ export default function CueOverview({ cues, duration, viewport, content }) {
       surface.style.transform = `translate3d(${start}px, 0, 0)`;
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
       context.clearRect(0, 0, pixelWidth / ratio, pixelHeight / ratio);
-      context.font = '11px Aptos, Microsoft YaHei UI, sans-serif';
+      context.font = `12px ${getComputedStyle(surface).fontFamily}`;
 
       const first = cueIndexAtOrAfter(cues, start / pixelsPerFrame);
       for (let index = first; index < cues.length; index += 1) {
@@ -51,9 +51,9 @@ export default function CueOverview({ cues, duration, viewport, content }) {
           if (next && Math.floor(next.start_frame * pixelsPerFrame - start) === x && (next.end_frame - next.start_frame) * pixelsPerFrame <= 1) continue;
         }
         const bar = Math.max(1, size - 1);
-        context.fillStyle = '#213340';
+        context.fillStyle = '#1d1d1d';
         context.fillRect(x, 6, bar, 37);
-        const color = cue.mode === 'off' ? '#71828e' : cue.color;
+        const color = cue.mode === 'off' ? '#767674' : cue.color;
         if (cue.mode === 'gradient' && size > 12) {
           const stripe = context.createLinearGradient(x, 0, x + size, 0);
           stripe.addColorStop(0, color);
@@ -62,10 +62,10 @@ export default function CueOverview({ cues, duration, viewport, content }) {
         } else {
           context.fillStyle = color;
         }
-        context.fillRect(x, 6, bar, 4);
+        context.fillRect(x, 6, bar, 7);
         if (bar >= 36) {
-          context.fillStyle = '#f4f8f6';
-          context.fillText(MODES[cue.mode], x + 5, 29, bar - 10);
+          context.fillStyle = '#ffffff';
+          context.fillText(MODES[cue.mode], x + 5, 32, bar - 10);
         }
       }
     }

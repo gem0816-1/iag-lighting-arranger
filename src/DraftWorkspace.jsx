@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { App as AntApp, Button } from 'antd';
-import { FileAddOutlined, FolderOpenOutlined, FullscreenExitOutlined, FullscreenOutlined } from '@ant-design/icons';
+import { ArrowRightOutlined, ArrowUpOutlined, FolderOpenOutlined, FullscreenExitOutlined, FullscreenOutlined, PlusOutlined } from '@ant-design/icons';
+import Cover from './Cover.jsx';
+import './start.css';
 import { exampleSheet, formatTime, makeSheet, parseSheet } from './cue-sheet.js';
 import { listDrafts, loadDraft, namedDraft, newDraft, saveDraft, UNTITLED } from './draft-store.js';
 
@@ -12,8 +14,8 @@ export async function readProjectFile(file) {
   return parseSheet(await file.text());
 }
 
-export function Brand() {
-  return <div className="brand"><span className="brand-mark" aria-hidden="true"><i /><i /><i /></span><h1><b>IAG</b> 灯光编排</h1></div>;
+export function Brand({ as: Title = 'h1' }) {
+  return <div className="brand"><span className="brand-mark" aria-hidden="true"><i /><i /><i /></span><Title><b>IAG</b> 灯光编排</Title></div>;
 }
 
 export async function toggleFullscreen(message) {
@@ -35,7 +37,7 @@ export function FullscreenButton() {
     return () => document.removeEventListener('fullscreenchange', update);
   }, []);
   if (!document.fullscreenEnabled) return null;
-  return <Button type="text" icon={fullscreen ? <FullscreenExitOutlined aria-hidden="true" /> : <FullscreenOutlined aria-hidden="true" />}
+  return <Button type="text" className="fullscreen-button" icon={fullscreen ? <FullscreenExitOutlined aria-hidden="true" /> : <FullscreenOutlined aria-hidden="true" />}
     onClick={() => toggleFullscreen(message)}>{fullscreen ? '退出全屏' : '全屏'}</Button>;
 }
 
@@ -94,24 +96,33 @@ export default function DraftWorkspace({ Editor }) {
   if (active) return <Editor key={active.id} draft={active} onSwitch={start} clipboard={clipboard} />;
 
   return (
-    <div className="editor">
-      <header className="app-bar"><div className="app-bar-inner">
-        <Brand />
-        <FullscreenButton />
-      </div></header>
+    <div className="editor start-page">
+      <Cover />
       <main className="draft-start">
-        <div className="draft-start-heading">
-          <div><h2>草稿</h2><p>草稿保存在此浏览器，可随时继续编辑。</p></div>
-          <div className="draft-start-actions">
-            <Button onClick={() => start(exampleSheet(), true)}>加载示例工程</Button>
-            <Button icon={<FolderOpenOutlined aria-hidden="true" />} onClick={() => fileInput.current.click()}>打开工程</Button>
-            <Button type="primary" icon={<FileAddOutlined aria-hidden="true" />} onClick={() => start(makeSheet())}>新建</Button>
-          </div>
+        <div className="start-masthead">
+          <Brand as="div" />
+          <FullscreenButton />
         </div>
+        <section className="draft-start-actions" aria-labelledby="start-title">
+          <h2 id="start-title">开始编排</h2>
+          <Button type="primary" autoInsertSpace={false} onClick={() => start(makeSheet())}>
+            <span>新建</span><PlusOutlined aria-hidden="true" />
+          </Button>
+          <Button type="text" onClick={() => fileInput.current.click()}>
+            <span>打开工程</span><small aria-hidden="true">.iagcue.json</small><FolderOpenOutlined aria-hidden="true" />
+          </Button>
+          <Button type="text" onClick={() => start(exampleSheet(), true)}>
+            <span>加载示例工程</span><ArrowUpOutlined rotate={45} aria-hidden="true" />
+          </Button>
+        </section>
         <input hidden ref={fileInput} type="file" aria-label="选择灯光工程文件" accept=".json,application/json" onChange={importFile} />
+        <div className="draft-start-heading">
+          <h2>本机草稿 <span lang="en" aria-hidden="true">DRAFTS</span></h2>
+          {drafts && !failed && <span aria-label={`${drafts.length} 份草稿`}>{String(drafts.length).padStart(2, '0')}</span>}
+        </div>
         {drafts === null ? <p role="status" className="draft-empty">正在读取草稿…</p> : failed
           ? <p role="alert" className="draft-empty">无法读取本机草稿。可以打开之前导出的工程文件。</p>
-          : !drafts.length ? <p className="draft-empty">还没有草稿。新建一个编排，或打开已有工程。</p>
+          : !drafts.length ? <p className="draft-empty">还没有草稿。编辑后会自动保存在此浏览器。</p>
           : (
             <ul className="draft-list" aria-label="本机草稿">
               {drafts.map((draft) => (
@@ -120,12 +131,13 @@ export default function DraftWorkspace({ Editor }) {
                     <strong>{namedDraft(draft.name) ? draft.name : UNTITLED}</strong>
                     <p>{dateLabel.format(draft.updatedAt)} · {formatTime(draft.duration)} · {draft.cues} 个灯效</p>
                   </div>
-                  <Button disabled={opening} aria-label={`继续编辑 ${draft.name || UNTITLED}`}
-                    onClick={() => resume(draft.id)}>继续编辑</Button>
+                  <Button type="text" disabled={opening} aria-label={`继续编辑 ${draft.name || UNTITLED}`}
+                    onClick={() => resume(draft.id)}>继续编辑 <ArrowRightOutlined aria-hidden="true" /></Button>
                 </li>
               ))}
             </ul>
           )}
+        {drafts?.length > 0 && <p className="draft-note">草稿保存在此浏览器，可随时继续编辑。</p>}
       </main>
     </div>
   );

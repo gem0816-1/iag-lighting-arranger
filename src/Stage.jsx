@@ -134,7 +134,7 @@ export default function Stage({
   return (
     <section className="panel stage-panel" aria-label="灯光预览">
       <div className="panel-heading">
-        <h2>灯光预览</h2>
+        <h2>灯光预览 <span lang="en" aria-hidden="true">Preview</span></h2>
         <div className="stage-source-actions">
           <Button icon={nativeVideo ? <VideoCameraOutlined aria-hidden="true" /> : <AudioOutlined aria-hidden="true" />} onClick={onMedia}>选择音频或视频</Button>
           <ReferenceLinkButton onLink={onLink} />

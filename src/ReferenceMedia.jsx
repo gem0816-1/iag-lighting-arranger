@@ -77,7 +77,7 @@ export function BilibiliPosition({ url, onLocate, waiting }) {
       </form>
       {error && <p className="reference-error" role="alert">{error}</p>}
       <p className="reference-help">
-        {waiting ? '扩展已连接。请在视频内点播放，载入后自动同步。' : '桌面浏览器可安装扩展自动同步。'}{' '}
+        <span>{waiting ? '扩展已连接。请在视频内点播放，载入后自动同步。' : '桌面浏览器可安装扩展自动同步。'}</span>{' '}
         {!waiting && <a href={extensionInstallHref(navigator.userAgent, import.meta.env.BASE_URL)} target="_blank" rel="noreferrer">下载同步扩展</a>}{' '}
         <a href={url} target="_blank" rel="noreferrer">到 B 站观看</a>
       </p>

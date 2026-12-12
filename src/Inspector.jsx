@@ -127,7 +127,7 @@ export default function Inspector({ cue, sheet, run, onUpdate, onRemove, onResiz
   return (
     <aside className="panel inspector" aria-labelledby="inspector-title">
       <div className="panel-heading">
-        <h2 id="inspector-title">{cue ? '灯效属性' : '工程设置'}</h2>
+        <h2 id="inspector-title">{cue ? '灯效属性' : '工程设置'} <span lang="en" aria-hidden="true">{cue ? 'Effect' : 'Project'}</span></h2>
         {cue && <Button type="text" danger icon={<DeleteOutlined />} onClick={onRemove} aria-label="删除灯效" title="删除灯效" />}
       </div>
       {cue ? <>

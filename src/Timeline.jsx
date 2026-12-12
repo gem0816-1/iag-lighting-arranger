@@ -333,7 +333,7 @@ export default function Timeline({
     <section className="panel timeline-panel" aria-label="时间轴">
       <div className="panel-heading timeline-heading">
         <div className="timeline-title">
-          <h2>时间轴</h2>
+          <h2>时间轴 <span lang="en" aria-hidden="true">Timeline</span></h2>
           <span className="timeline-count">{sheet.cues.length} 个灯效</span>
         </div>
         <div className="timeline-view-settings">

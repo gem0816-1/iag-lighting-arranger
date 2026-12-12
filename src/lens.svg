@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-12 -12 124 135">
+  <defs>
+    <radialGradient id="shade">
+      <stop stop-color="#7d1000" stop-opacity=".85"/>
+      <stop offset=".76" stop-color="#881204" stop-opacity=".66"/>
+      <stop offset="1" stop-color="#881204" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="edge" x1=".9" y1=".12" x2=".63" y2="1">
+      <stop stop-color="#fff"/>
+      <stop offset=".21" stop-color="#cb1503"/>
+      <stop offset=".36" stop-color="#7c0b00"/>
+      <stop offset=".62" stop-color="#ff4912"/>
+      <stop offset=".78" stop-color="#f5faff"/>
+      <stop offset=".82" stop-color="#f5ff24"/>
+      <stop offset=".85" stop-color="#40faff"/>
+      <stop offset=".9" stop-color="#4925cb"/>
+      <stop offset="1" stop-color="#4b0c08"/>
+    </linearGradient>
+    <radialGradient id="glass" cx=".51" cy=".45" r=".54">
+      <stop stop-color="#fc3007"/>
+      <stop offset=".49" stop-color="#f82e0a"/>
+      <stop offset=".66" stop-color="#f23010"/>
+      <stop offset=".77" stop-color="#ff5134"/>
+      <stop offset=".8" stop-color="#ff9b8e"/>
+      <stop offset=".83" stop-color="#fff" stop-opacity=".8"/>
+      <stop offset=".87" stop-color="#fff" stop-opacity=".05"/>
+      <stop offset=".94" stop-color="#e0f8ff" stop-opacity=".08"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <linearGradient id="prism" x1=".1" y1=".9" x2=".05" y2=".1">
+      <stop stop-color="white"/>
+      <stop offset=".23" stop-color="#00edff"/>
+      <stop offset=".27" stop-color="#6445ff"/>
+      <stop offset=".38" stop-color="#ffe529"/>
+      <stop offset=".45" stop-color="#fff"/>
+      <stop offset=".8" stop-color="#fff"/>
+      <stop offset=".83" stop-color="#ffec26"/>
+      <stop offset=".88" stop-color="#07eeff"/>
+      <stop offset="1" stop-color="#460088"/>
+    </linearGradient>
+    <linearGradient id="window" x2=".7" y2="1">
+      <stop stop-color="#fff"/>
+      <stop offset=".68" stop-color="#fff" stop-opacity=".84"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".02"/>
+    </linearGradient>
+    <clipPath id="surface"><circle cx="50" cy="50" r="50"/></clipPath>
+    <filter id="soft" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation=".65"/>
+    </filter>
+  </defs>
+  <ellipse cx="49" cy="59" rx="55" ry="51" fill="url(#shade)"/>
+  <g clip-path="url(#surface)">
+    <circle cx="50" cy="50" r="50" fill="url(#edge)"/>
+    <circle cx="50" cy="50" r="50" fill="url(#glass)"/>
+    <g fill="none" stroke="#fff" stroke-width=".42" opacity=".65">
+      <path d="M19 18Q5 47 24 76M44 8Q37 37 44 86M69 12Q78 42 66 83M86 23Q100 47 82 72"/>
+      <path d="M10 35Q44 20 90 34M9 50Q47 45 92 52M15 66Q52 78 86 67"/>
+    </g>
+    <g filter="url(#soft)">
+      <path fill="#940c00" d="M1 46Q21 -4 66 12Q24 6 15 24Q7 32 8 55Z"/>
+      <path fill="url(#prism)" d="M0 49Q11 12 42 10Q11 20 3 56Q3 76 35 95Q7 84 0 49Z"/>
+      <path fill="url(#window)" d="M63 1Q89 8 94 37L90 45Q82 29 67 23Q69 15 63 1Z"/>
+      <path fill="#fff" opacity=".4" d="M68 27Q91 36 85 58L76 64Q77 42 68 27Z"/>
+      <path fill="#530800" opacity=".62" d="M100 36Q98 52 77 63Q96 58 96 70Z"/>
+      <path fill="#fff" d="M0 48Q7 45 11 62Q14 71 25 81L16 82Q5 76 0 48Z"/>
+      <path fill="#fff" opacity=".86" d="M3 37Q10 13 29 7L11 30Z"/>
+      <path fill="none" stroke="url(#prism)" stroke-width="2.4" d="M9 59C20 102 87 96 97 55"/>
+      <path fill="#fff" opacity=".73" d="M31 86L38 88L32 93L43 99Q24 96 31 86Z"/>
+    </g>
+    <path fill="none" stroke="#fff" stroke-width=".65" d="M66 3Q92 14 94 33M8 55C12 88 71 110 96 61M7 45Q19 4 59 10"/>
+    <circle cx="50" cy="50" r="49.6" fill="none" stroke="#fff" stroke-width=".8"/>
+  </g>
+</svg>
